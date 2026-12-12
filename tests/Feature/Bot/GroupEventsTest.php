@@ -45,6 +45,47 @@ class GroupEventsTest extends TestCase
         $this->assertCount(0, $this->botCalls('unbanChatMember'));
     }
 
+    public function test_r12_the_owner_and_admins_are_never_marked_not_on_the_list(): void
+    {
+        $this->sendUpdate($this->chatMemberUpdate(20, $this->group->chat_id, self::ADMIN, self::ADMIN, 'left', 'creator'));
+        $this->sendUpdate($this->chatMemberUpdate(21, $this->group->chat_id, self::ADMIN, self::DANIEL, 'left', 'administrator'));
+
+        $this->assertDatabaseCount('memberships', 0);
+        $this->assertDatabaseCount('event_logs', 0);
+    }
+
+    public function test_r12_an_admin_with_expired_access_is_not_marked(): void
+    {
+        $membership = Membership::factory()->for(Plan::factory()->for($this->group))
+            ->for(Member::factory()->state(['telegram_id' => self::DANIEL]))
+            ->state(['status' => MembershipStatus::Expired, 'ends_at' => now()->subDay(), 'group_state' => GroupState::Left])->create();
+
+        $this->sendUpdate($this->chatMemberUpdate(22, $this->group->chat_id, self::ADMIN, self::DANIEL, 'left', 'administrator'));
+
+        $membership->refresh();
+        $this->assertTrue($membership->is_group_admin);
+        $this->assertFalse($membership->isNotOnTheList());
+        $this->assertDatabaseMissing('event_logs', ['type' => EventType::UnlistedMemberJoined->value]);
+    }
+
+    public function test_r12_an_admin_demoted_to_member_without_access_is_marked(): void
+    {
+        $this->sendUpdate($this->chatMemberUpdate(23, $this->group->chat_id, self::ADMIN, self::DANIEL, 'administrator', 'member'));
+
+        $this->assertTrue(Membership::query()->sole()->isNotOnTheList());
+    }
+
+    public function test_r12_bots_added_to_the_group_are_ignored(): void
+    {
+        $update = $this->chatMemberUpdate(24, $this->group->chat_id, self::ADMIN, 5300000001, 'left', 'member');
+        $update['chat_member']['new_chat_member']['user']['is_bot'] = true;
+
+        $this->sendUpdate($update);
+
+        $this->assertDatabaseCount('members', 0);
+        $this->assertDatabaseCount('memberships', 0);
+    }
+
     public function test_r13_leaving_keeps_access_and_the_person_can_come_back(): void
     {
         $membership = Membership::factory()->for(Plan::factory()->for($this->group))

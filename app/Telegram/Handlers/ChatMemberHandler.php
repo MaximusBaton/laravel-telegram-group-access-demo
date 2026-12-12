@@ -42,14 +42,19 @@ final class ChatMemberHandler
         $membership = Membership::query()->where('member_id', $member->id)->where('group_id', $group->id)->first();
 
         if ($inChat) {
-            $this->joined($member, $group, $membership);
+            $this->joined($member, $group, $membership, in_array($status, ['creator', 'administrator'], true));
         } elseif ($membership !== null) {
             $this->left($membership);
         }
     }
 
-    private function joined(Member $member, Group $group, ?Membership $membership): void
+    private function joined(Member $member, Group $group, ?Membership $membership, bool $isAdmin): void
     {
+        if ($membership === null && $isAdmin) {
+            // The owner and admins are not managed by the bot, so there is nothing to record.
+            return;
+        }
+
         if ($membership === null) {
             // R12: added by an admin or another way around the bot. Not removed automatically.
             $membership = Membership::query()->create([
@@ -63,12 +68,15 @@ final class ChatMemberHandler
             return;
         }
 
-        if ($membership->group_state === GroupState::InGroup) {
+        $wasInGroup = $membership->group_state === GroupState::InGroup;
+        $membership->update(['group_state' => GroupState::InGroup, 'is_group_admin' => $isAdmin]);
+
+        if ($wasInGroup) {
             return;
         }
 
-        $membership->update(['group_state' => GroupState::InGroup, 'removal_error' => null, 'removal_retry_at' => null]);
-        EventLog::record($membership->isActive() ? EventType::MemberJoined : EventType::UnlistedMemberJoined, Actor::Bot, $membership);
+        $membership->update(['removal_error' => null, 'removal_retry_at' => null]);
+        EventLog::record($membership->isNotOnTheList() ? EventType::UnlistedMemberJoined : EventType::MemberJoined, Actor::Bot, $membership);
     }
 
     private function left(Membership $membership): void
@@ -78,7 +86,7 @@ final class ChatMemberHandler
         }
 
         // R13: leaving does not end access; the person can come back until it runs out.
-        $membership->update(['group_state' => GroupState::Left, 'removal_error' => null, 'removal_retry_at' => null]);
+        $membership->update(['group_state' => GroupState::Left, 'is_group_admin' => false, 'removal_error' => null, 'removal_retry_at' => null]);
         EventLog::record(EventType::MemberLeft, Actor::Bot, $membership);
     }
 }

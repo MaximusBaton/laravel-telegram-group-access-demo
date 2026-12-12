@@ -232,6 +232,8 @@ class ScheduledTasksTest extends TestCase
         $this->assertSame(GroupState::RemovalFailed, $membership->group_state);
         $this->assertSame('This person is an admin or the owner of the group. Remove their admin rights in Telegram, then retry.', $membership->removal_error);
         $this->assertNull($membership->removal_retry_at);
+        $this->assertTrue($membership->is_group_admin);
+        $this->assertFalse($membership->isNotOnTheList());
 
         $this->travel(1)->days();
         $this->process();

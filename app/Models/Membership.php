@@ -21,7 +21,7 @@ use Illuminate\Support\Carbon;
  * @property GroupState $group_state
  * @property Carbon|null $removal_retry_at
  */
-#[Fillable(['member_id', 'group_id', 'plan_id', 'access_code_id', 'starts_at', 'ends_at', 'status', 'group_state', 'removal_error', 'removal_retry_at'])]
+#[Fillable(['member_id', 'group_id', 'plan_id', 'access_code_id', 'starts_at', 'ends_at', 'status', 'group_state', 'is_group_admin', 'removal_error', 'removal_retry_at'])]
 class Membership extends Model
 {
     /** @use HasFactory<MembershipFactory> */
@@ -39,6 +39,7 @@ class Membership extends Model
             'ends_at' => 'datetime',
             'status' => MembershipStatus::class,
             'group_state' => GroupState::class,
+            'is_group_admin' => 'boolean',
             'removal_retry_at' => 'datetime',
         ];
     }
@@ -91,9 +92,10 @@ class Membership extends Model
 
     /**
      * In the group without valid access (R12): the admin decides what to do.
+     * The owner and admins of the group are not counted: the bot does not manage them.
      */
     public function isNotOnTheList(): bool
     {
-        return $this->group_state === GroupState::InGroup && ! $this->isActive();
+        return $this->group_state === GroupState::InGroup && ! $this->is_group_admin && ! $this->isActive();
     }
 }

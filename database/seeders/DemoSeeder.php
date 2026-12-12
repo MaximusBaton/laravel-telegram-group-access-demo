@@ -134,7 +134,7 @@ class DemoSeeder extends Seeder
         // R11: an admin of the group cannot be removed by the bot.
         $this->person(5100000011, 'Emma', 'Fischer', 'administrator', $monthly, [
             'starts_at' => now()->subDays(32), 'ends_at' => now()->subDays(2),
-            'status' => MembershipStatus::Expired, 'group_state' => GroupState::RemovalFailed,
+            'status' => MembershipStatus::Expired, 'group_state' => GroupState::RemovalFailed, 'is_group_admin' => true,
             'removal_error' => 'This person is an admin or the owner of the group. Remove their admin rights in Telegram, then retry.',
         ], [[EventType::AccessGranted, 32], [EventType::JoinApproved, 32], [EventType::AccessExpired, 2], [EventType::RemovalFailed, 2]]);
 

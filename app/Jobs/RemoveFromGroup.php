@@ -118,6 +118,7 @@ final class RemoveFromGroup implements ShouldQueue
             'group_state' => GroupState::RemovalFailed,
             'removal_error' => $error,
             'removal_retry_at' => $adminOrOwner ? null : now()->addMinutes(self::RETRY_AFTER_REFUSAL_MINUTES),
+            'is_group_admin' => $adminOrOwner || $membership->is_group_admin,
         ]);
         EventLog::record(EventType::RemovalFailed, Actor::Bot, $membership, data: ['error' => $error]);
     }

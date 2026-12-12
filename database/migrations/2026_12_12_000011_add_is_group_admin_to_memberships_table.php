@@ -1,0 +1,29 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    /**
+     * Run the migrations.
+     */
+    public function up(): void
+    {
+        Schema::table('memberships', function (Blueprint $table) {
+            // The owner and admins of the group are never "not on the list" and cannot be removed by the bot.
+            $table->boolean('is_group_admin')->default(false)->after('group_state');
+        });
+    }
+
+    /**
+     * Reverse the migrations.
+     */
+    public function down(): void
+    {
+        Schema::table('memberships', function (Blueprint $table) {
+            $table->dropColumn('is_group_admin');
+        });
+    }
+};
