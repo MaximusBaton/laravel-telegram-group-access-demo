@@ -73,4 +73,30 @@ class ProcessTelegramUpdateTest extends TestCase
         $this->assertSame(UpdateStatus::Failed, $update->status);
         $this->assertSame('Database is down', $update->error);
     }
+
+    public function test_access_codes_are_not_kept_in_stored_updates(): void
+    {
+        $this->postUpdate($this->privateMessage(5, 2001, '/start SECRETCODE1234'));
+        $this->postUpdate($this->privateMessage(6, 2001, 'SECRETCODE5678'));
+        $this->postUpdate($this->privateMessage(7, 2001, 'Hello, I paid yesterday'));
+        $this->postUpdate($this->groupMessage(8, -1001234567890, 2001, 'SECRETCODE9999'));
+
+        $texts = TelegramUpdate::query()->orderBy('update_id')->get()->map(fn (TelegramUpdate $update) => data_get($update->payload, 'message.text'))->all();
+
+        // Codes in the group are not ours to hide: the bot never reads them.
+        $this->assertSame(['/start [code hidden]', '[code hidden]', 'Hello, I paid yesterday', 'SECRETCODE9999'], $texts);
+    }
+
+    public function test_a_failed_update_does_not_keep_the_code_either(): void
+    {
+        $update = TelegramUpdate::query()->create([
+            'update_id' => 9,
+            'payload' => $this->privateMessage(9, 2001, '/start SECRETCODE1234'),
+            'status' => UpdateStatus::Pending,
+        ]);
+
+        (new ProcessTelegramUpdate($update->id))->failed(new RuntimeException('Database is down'));
+
+        $this->assertSame('/start [code hidden]', data_get($update->refresh()->payload, 'message.text'));
+    }
 }

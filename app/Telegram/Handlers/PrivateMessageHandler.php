@@ -16,7 +16,7 @@ use App\Telegram\BotMessages;
 final class PrivateMessageHandler
 {
     // A word that looks like a code. Shorter words are treated as ordinary text.
-    private const CODE_LIKE = '/^[A-Za-z0-9_-]{6,64}$/';
+    public const CODE_LIKE = '/^[A-Za-z0-9_-]{6,64}$/';
 
     public function __construct(
         private readonly CodeRedeemer $redeemer,
