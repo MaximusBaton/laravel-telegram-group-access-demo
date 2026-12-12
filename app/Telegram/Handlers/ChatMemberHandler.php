@@ -38,14 +38,24 @@ final class ChatMemberHandler
         $inChat = in_array($status, ['creator', 'administrator', 'member'], true)
             || ($status === 'restricted' && data_get($update, 'new_chat_member.is_member') === true);
 
+        if (! $inChat) {
+            // Only people the bot already knows. This also keeps an erased person from being
+            // recreated by the "left" update that follows their removal.
+            $membership = Membership::query()
+                ->where('group_id', $group->id)
+                ->whereHas('member', fn ($query) => $query->where('telegram_id', $user['id'] ?? null))
+                ->first();
+
+            if ($membership !== null) {
+                $this->left($membership);
+            }
+
+            return;
+        }
+
         $member = Member::fromTelegram($user);
         $membership = Membership::query()->where('member_id', $member->id)->where('group_id', $group->id)->first();
-
-        if ($inChat) {
-            $this->joined($member, $group, $membership, in_array($status, ['creator', 'administrator'], true));
-        } elseif ($membership !== null) {
-            $this->left($membership);
-        }
+        $this->joined($member, $group, $membership, in_array($status, ['creator', 'administrator'], true));
     }
 
     private function joined(Member $member, Group $group, ?Membership $membership, bool $isAdmin): void
