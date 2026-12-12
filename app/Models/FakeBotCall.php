@@ -15,6 +15,8 @@ class FakeBotCall extends Model
 {
     public const UPDATED_AT = null;
 
+    protected $dateFormat = 'Y-m-d H:i:s.u';
+
     /**
      * Get the attributes that should be cast.
      *

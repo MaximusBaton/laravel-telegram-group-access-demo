@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Simulator\SimulatedTelegram;
 use App\Telegram\BotApi;
 use App\Telegram\FakeBotApi;
 use App\Telegram\HttpBotApi;
@@ -16,7 +17,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(BotApi::class, fn () => match (config('telegram.driver')) {
-            'fake' => new FakeBotApi,
+            'fake' => new FakeBotApi(new SimulatedTelegram),
             'bot' => new HttpBotApi((string) config('telegram.bot_token'), (string) config('telegram.api_url')),
             default => throw new InvalidArgumentException('TELEGRAM_DRIVER must be fake or bot.'),
         });

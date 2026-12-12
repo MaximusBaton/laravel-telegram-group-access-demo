@@ -4,15 +4,18 @@ namespace App\Telegram;
 
 use App\Models\FakeBotCall;
 use App\Models\Group;
+use App\Simulator\SimulatedTelegram;
 use Illuminate\Support\Str;
 
 /**
- * TELEGRAM_DRIVER=fake: no network. Every call is recorded for the simulator
- * and answered the way Telegram would answer a successful call.
+ * TELEGRAM_DRIVER=fake: no network. Every call is recorded for the simulator and answered the way
+ * Telegram would answer. For the simulator's fictional accounts, the simulated Telegram reacts too.
  */
 final class FakeBotApi implements BotApi
 {
     public const BOT_ID = 7000000001;
+
+    public function __construct(private readonly SimulatedTelegram $telegram) {}
 
     public function getMe(): array
     {
@@ -49,6 +52,8 @@ final class FakeBotApi implements BotApi
 
     public function sendMessage(int $chatId, string $html, ?array $replyMarkup = null): array
     {
+        $this->telegram->assertCanMessage($chatId);
+
         $call = $this->record('sendMessage', [
             'chat_id' => $chatId,
             'text' => $html,
@@ -86,6 +91,7 @@ final class FakeBotApi implements BotApi
     public function approveChatJoinRequest(int $chatId, int $userId): void
     {
         $this->record('approveChatJoinRequest', ['chat_id' => $chatId, 'user_id' => $userId]);
+        $this->telegram->approveJoinRequest($chatId, $userId);
     }
 
     public function declineChatJoinRequest(int $chatId, int $userId): void
@@ -95,6 +101,7 @@ final class FakeBotApi implements BotApi
 
     public function unbanChatMember(int $chatId, int $userId): void
     {
+        $this->telegram->removeMember($chatId, $userId);
         $this->record('unbanChatMember', ['chat_id' => $chatId, 'user_id' => $userId]);
     }
 
@@ -116,7 +123,7 @@ final class FakeBotApi implements BotApi
             ];
         }
 
-        return ['status' => 'left', 'user' => ['id' => $userId, 'is_bot' => false, 'first_name' => 'Member']];
+        return ['status' => $this->telegram->chatStatus($chatId, $userId), 'user' => ['id' => $userId, 'is_bot' => false]];
     }
 
     /**
