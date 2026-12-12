@@ -38,8 +38,11 @@
     dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; }
     dt { color: var(--muted); }
     dd { margin: 0; }
-    .steps { margin: 0; padding-left: 20px; }
-    .steps code { background: #eceff3; padding: 0 4px; border-radius: 4px; }
+    .try { padding: 12px 16px; margin-bottom: 16px; }
+    .try h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+    .try ol { margin: 0; padding-left: 20px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 4px 24px; }
+    .personas .reset { margin-left: auto; border-radius: 8px; color: var(--muted); }
+    .hint { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
     .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--bad); color: #fff; padding: 8px 16px; border-radius: 8px; display: none; }
 @endsection
 
@@ -54,6 +57,19 @@
         Telegram would, to the same webhook. Nothing leaves this server.
     </p>
 
+    @if ($seeded)
+        <div class="panel try">
+            <h3>Try this</h3>
+            <ol>
+                <li>As Anna, tap <b>Open link with {{ \App\Simulator\DemoCodes::JOIN }}</b>.</li>
+                <li>Tap <b>Join the group</b> in the bot's reply.</li>
+                <li>Switch to Alex and tap <b>Try Anna's invite link</b>: the bot declines.</li>
+                <li>Back as Anna, tap <b>Expire now</b>: the bot removes her and tells her.</li>
+                <li>Tap <b>Open link with {{ \App\Simulator\DemoCodes::RETURN }}</b>, then <b>Join the group</b> again.</li>
+            </ol>
+        </div>
+    @endif
+
     @unless ($seeded)
         <div class="panel section">The demo group is missing. Run <code>php artisan migrate:fresh --seed</code> first.</div>
     @else
@@ -61,6 +77,7 @@
         @foreach ($personas as $key => $persona)
             <button type="button" data-persona="{{ $key }}">{{ $persona['first_name'] }}</button>
         @endforeach
+        <button type="button" class="reset" id="reset" title="Anna, Alex, Maria and the two demo codes start over. Other data stays.">Reset simulation</button>
     </div>
 
     <div class="grid">
@@ -90,9 +107,11 @@
                 <div class="section">
                     <h3>You</h3>
                     <div class="actions">
+                        <button class="button secondary" type="button" id="anna-link">Try Anna's invite link</button>
                         <button class="button secondary" type="button" id="leave">Leave the group</button>
                         <button class="button secondary" type="button" id="block">Block the bot</button>
                     </div>
+                    <p class="hint" id="anna-link-hint"></p>
                 </div>
             </div>
 
@@ -107,19 +126,6 @@
                         <button class="button secondary" type="button" data-forward="1d">1 day left</button>
                         <button class="button secondary" type="button" data-forward="expired">Expire now</button>
                     </div>
-                </div>
-            </div>
-
-            <div class="panel" style="margin-top:16px">
-                <div class="section">
-                    <h3>Try this</h3>
-                    <ol class="steps">
-                        <li>As Anna, open the link with <code>{{ \App\Simulator\DemoCodes::JOIN }}</code>.</li>
-                        <li>Tap <b>Join the group</b> in the bot's reply.</li>
-                        <li>Switch to Alex and paste the same group link: the bot declines.</li>
-                        <li>Back as Anna, press <b>Expire now</b>: the bot removes Anna and tells her.</li>
-                        <li>Open the link with <code>{{ \App\Simulator\DemoCodes::RETURN }}</code> and join again.</li>
-                    </ol>
                 </div>
             </div>
         </div>
@@ -139,11 +145,13 @@
         leave: @json(route('simulator.leave')),
         block: @json(route('simulator.block')),
         forward: @json(route('simulator.fast-forward')),
+        reset: @json(route('simulator.reset')),
     };
     const $ = (id) => document.getElementById(id);
     let persona = localStorage.getItem('simulator-persona') || 'anna';
     let lastChat = '';
     let blocked = false;
+    let annaLink = null;
 
     function el(tag, attrs = {}, text) {
         const node = document.createElement(tag);
@@ -255,6 +263,15 @@
         });
         $('leave').disabled = !state.group.you_are_in;
 
+        // As if Anna forwarded the group link she got from the bot.
+        annaLink = state.anna_invite_link;
+        const annaButton = $('anna-link');
+        annaButton.style.display = persona === 'anna' ? 'none' : '';
+        annaButton.disabled = !annaLink || state.group.you_are_in;
+        $('anna-link-hint').textContent = persona === 'anna' ? ''
+            : !annaLink ? 'Anna has no invite link yet: as Anna, open the link with a code first.'
+            : state.group.you_are_in ? '' : 'Asks to join with the group link the bot sent Anna.';
+
         const access = $('access');
         access.replaceChildren();
         if (!state.access) {
@@ -292,6 +309,8 @@
     document.querySelectorAll('[data-link]').forEach((button) => button.addEventListener('click', () => openLink(button.dataset.link)));
     document.querySelectorAll('[data-forward]').forEach((button) => button.addEventListener('click', () => send(urls.forward, { to: button.dataset.forward })));
     $('leave').addEventListener('click', () => send(urls.leave));
+    $('anna-link').addEventListener('click', () => annaLink && openLink(annaLink));
+    $('reset').addEventListener('click', () => { lastChat = ''; send(urls.reset); });
     $('block').addEventListener('click', () => send(urls.block, { blocked: !blocked }));
 
     refresh();

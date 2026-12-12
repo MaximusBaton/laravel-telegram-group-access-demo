@@ -11,6 +11,7 @@ use App\Simulator\DemoCodes;
 use App\Simulator\Personas;
 use App\Simulator\SimulatedTelegram;
 use App\Simulator\SimulatorException;
+use App\Simulator\SimulatorReset;
 use App\Simulator\SimulatorState;
 use Closure;
 use Illuminate\Contracts\View\View;
@@ -96,6 +97,13 @@ final class SimulatorController
 
             $tasks->run();
         });
+    }
+
+    public function reset(SimulatorReset $reset): JsonResponse
+    {
+        $reset->run();
+
+        return response()->json(['ok' => true]);
     }
 
     private function persona(Request $request): SimulatedUser

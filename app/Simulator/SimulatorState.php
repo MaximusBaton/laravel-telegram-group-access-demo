@@ -33,7 +33,30 @@ final class SimulatorState
                 'you_are_in' => in_array(app(SimulatedTelegram::class)->chatStatus($group->chat_id, $user->id), SimulatedChatMember::IN_CHAT, true),
             ],
             'access' => $this->access($user, $group),
+            'anna_invite_link' => $this->annaInviteLink(),
         ];
+    }
+
+    /**
+     * The group link the bot last sent Anna, so Alex and Maria can try it as if she forwarded it.
+     */
+    private function annaInviteLink(): ?string
+    {
+        $calls = FakeBotCall::query()
+            ->where('method', 'sendMessage')
+            ->where('params->chat_id', Personas::ALL['anna']['id'])
+            ->orderByDesc('id')
+            ->get();
+
+        foreach ($calls as $call) {
+            $url = data_get($call->params, 'reply_markup.inline_keyboard.0.0.url');
+
+            if (is_string($url)) {
+                return $url;
+            }
+        }
+
+        return null;
     }
 
     public static function group(): ?Group

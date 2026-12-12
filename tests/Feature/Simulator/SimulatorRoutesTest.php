@@ -37,6 +37,7 @@ class SimulatorRoutesTest extends TestCase
 
         $this->postJson('/simulator/message', ['persona' => 'anna', 'text' => 'hi'])->assertNotFound();
         $this->postJson('/simulator/fast-forward', ['persona' => 'anna', 'to' => 'expired'])->assertNotFound();
+        $this->postJson('/simulator/reset')->assertNotFound();
         $this->get('/')->assertOk()->assertDontSee('/simulator');
     }
 }

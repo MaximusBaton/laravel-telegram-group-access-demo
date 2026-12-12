@@ -15,5 +15,6 @@ if (config('telegram.driver') === 'fake') {
         Route::post('leave', 'leave')->name('leave');
         Route::post('block', 'block')->name('block');
         Route::post('fast-forward', 'fastForward')->name('fast-forward');
+        Route::post('reset', 'reset')->name('reset');
     });
 }

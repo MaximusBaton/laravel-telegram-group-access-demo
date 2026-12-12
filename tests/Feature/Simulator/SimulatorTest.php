@@ -4,8 +4,10 @@ namespace Tests\Feature\Simulator;
 
 use App\Enums\GroupState;
 use App\Enums\MembershipStatus;
+use App\Models\EventLog;
 use App\Models\Member;
 use App\Models\Membership;
+use App\Models\User;
 use App\Simulator\DemoCodes;
 use App\Simulator\SimulatedTelegram;
 use App\Telegram\BotMessages;
@@ -158,5 +160,56 @@ class SimulatorTest extends TestCase
     {
         $this->get('/simulator')->assertOk()->assertSee(DemoCodes::JOIN)->assertSee(DemoCodes::RETURN);
         $this->assertSame(SimulatedTelegram::GROUP_CHAT_ID, Membership::query()->firstOrFail()->group->chat_id);
+    }
+
+    public function test_annas_invite_link_is_offered_to_the_others_once_she_has_one(): void
+    {
+        $this->assertNull($this->state('alex')['anna_invite_link']);
+
+        $this->act('open-link', 'anna', ['url' => DemoCodes::link(DemoCodes::JOIN)]);
+
+        $link = $this->state('alex')['anna_invite_link'];
+        $this->assertSame($this->joinButtonUrl('anna'), $link);
+
+        // What the "Try Anna's invite link" button sends: declined for Alex.
+        $this->act('open-link', 'alex', ['url' => $link]);
+        $this->assertFalse($this->state('alex')['group']['you_are_in']);
+    }
+
+    public function test_reset_puts_the_personas_and_demo_codes_back_and_keeps_everything_else(): void
+    {
+        $before = [
+            'members' => Member::query()->whereNotIn('telegram_id', [5100000001, 5100000002, 5100000003])->count(),
+            'events' => EventLog::query()->count(),
+            'users' => User::query()->count(),
+        ];
+
+        $this->act('open-link', 'anna', ['url' => DemoCodes::link(DemoCodes::JOIN)]);
+        $this->act('open-link', 'anna', ['url' => $this->joinButtonUrl('anna')]);
+        $this->act('open-link', 'alex', ['url' => $this->joinButtonUrl('anna')]);
+        $this->act('block', 'maria', ['blocked' => true]);
+        foreach (range(1, 5) as $i) {
+            $this->act('message', 'maria', ['text' => "WRONG-CODE-{$i}"]);
+        }
+
+        $this->postJson('/simulator/reset')->assertOk();
+
+        foreach (['anna', 'alex', 'maria'] as $persona) {
+            $state = $this->state($persona);
+            $this->assertSame([], $state['chat']);
+            $this->assertNull($state['access']);
+            $this->assertFalse($state['group']['you_are_in']);
+            $this->assertFalse($state['persona']['blocked_bot']);
+        }
+        $this->assertNull($this->state('alex')['anna_invite_link']);
+        $this->assertSame($before['members'], Member::query()->count());
+        $this->assertSame($before['events'], EventLog::query()->count());
+        $this->assertSame($before['users'], User::query()->count());
+
+        // Both codes work again, and Maria is no longer locked out by her wrong guesses.
+        $this->act('open-link', 'maria', ['url' => DemoCodes::link(DemoCodes::JOIN)]);
+        $this->act('open-link', 'anna', ['url' => DemoCodes::link(DemoCodes::RETURN)]);
+        $this->assertTrue(Membership::query()->whereHas('member', fn ($query) => $query->where('telegram_id', 5100000003))->sole()->isActive());
+        $this->assertTrue($this->anna()->isActive());
     }
 }
