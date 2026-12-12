@@ -44,7 +44,7 @@ class DemoSeeder extends Seeder
             throw new RuntimeException('The demo seeder sets a known password and known codes. It runs only with TELEGRAM_DRIVER=fake.');
         }
 
-        User::query()->create(['name' => 'Demo Admin', 'email' => self::ADMIN_EMAIL, 'password' => self::ADMIN_PASSWORD]);
+        User::query()->create(['name' => 'Demo Admin', 'email' => self::ADMIN_EMAIL, 'password' => self::ADMIN_PASSWORD, 'is_admin' => true]);
 
         $this->group = Group::query()->create([
             'chat_id' => SimulatedTelegram::GROUP_CHAT_ID,
