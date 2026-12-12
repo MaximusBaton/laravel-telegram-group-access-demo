@@ -156,6 +156,33 @@ class GrantApiTest extends TestCase
         $this->assertSame(MembershipStatus::Revoked, $this->annasMembership()?->status);
     }
 
+    public function test_with_several_links_delete_ends_the_whole_access_and_an_unused_link_still_works(): void
+    {
+        // Two purchases, both links used: the second one extended the first.
+        foreach (['order-1', 'order-2'] as $order) {
+            $link = (string) $this->grant(['external_id' => $order, 'plan' => $this->monthly->id])->json('link');
+            $this->say(self::ANNA, '/start '.$this->codeFromLink($link));
+        }
+        $unused = (string) $this->grant(['external_id' => 'order-3', 'plan' => $this->monthly->id])->json('link');
+        $membership = $this->annasMembership();
+        $this->assertNotNull($membership);
+        $this->assertTrue($membership->ends_at?->equalTo(now()->addDays(60)));
+
+        // Deleting one of them ends the access completely, the days of the other included.
+        $this->revoke('order-1')->assertOk();
+        $this->assertSame(MembershipStatus::Revoked, $membership->refresh()->status);
+
+        // The other used link does not bring it back, and deleting it changes nothing more.
+        $this->revoke('order-2')->assertOk()->assertExactJson(['external_id' => 'order-2', 'revoked' => true]);
+        $this->assertSame(MembershipStatus::Revoked, $membership->refresh()->status);
+
+        // A link not used yet still works and gives new access from today.
+        $this->say(self::ANNA, '/start '.$this->codeFromLink($unused));
+        $membership->refresh();
+        $this->assertTrue($membership->isActive());
+        $this->assertTrue($membership->ends_at?->equalTo(now()->addDays(30)));
+    }
+
     public function test_repeating_delete_answers_the_same_and_changes_nothing(): void
     {
         $link = (string) $this->grant(['external_id' => 'order-1001', 'plan' => $this->monthly->id])->json('link');
