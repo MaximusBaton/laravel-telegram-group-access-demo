@@ -1,0 +1,104 @@
+<?php
+
+namespace Tests\Feature\Telegram;
+
+use App\Enums\UpdateStatus;
+use App\Jobs\ProcessTelegramUpdate;
+use App\Models\TelegramUpdate;
+use App\Telegram\UpdateInbox;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
+use Tests\Support\TelegramUpdates;
+use Tests\TestCase;
+
+class WebhookTest extends TestCase
+{
+    use RefreshDatabase;
+    use TelegramUpdates;
+
+    private const URL = '/api/telegram/webhook';
+
+    /**
+     * @return array<string, string>
+     */
+    private function secretHeader(string $secret = 'test-webhook-secret'): array
+    {
+        return ['X-Telegram-Bot-Api-Secret-Token' => $secret];
+    }
+
+    public function test_r01_request_without_secret_token_is_rejected(): void
+    {
+        Queue::fake();
+
+        $this->postJson(self::URL, $this->privateMessage(1, 2001, 'hi'))->assertForbidden();
+
+        $this->assertDatabaseCount('telegram_updates', 0);
+        Queue::assertNothingPushed();
+    }
+
+    public function test_r01_request_with_wrong_secret_token_is_rejected(): void
+    {
+        Queue::fake();
+
+        $this->postJson(self::URL, $this->privateMessage(1, 2001, 'hi'), $this->secretHeader('test-webhook-secreT'))
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('telegram_updates', 0);
+    }
+
+    public function test_valid_update_is_stored_and_queued_without_being_processed_inline(): void
+    {
+        Queue::fake();
+
+        $this->postJson(self::URL, $this->chatMemberUpdate(5, -1001234567890, 3001, 2001, 'left', 'member'), $this->secretHeader())
+            ->assertOk();
+
+        $update = TelegramUpdate::query()->sole();
+        $this->assertSame(5, $update->update_id);
+        $this->assertSame('chat_member', $update->type);
+        $this->assertSame(3001, $update->from_id);
+        $this->assertSame(2001, $update->subject_id);
+        $this->assertSame(UpdateStatus::Pending, $update->status);
+        Queue::assertPushed(ProcessTelegramUpdate::class, fn (ProcessTelegramUpdate $job) => $job->telegramUpdateId === $update->id);
+    }
+
+    public function test_r02_update_delivered_twice_is_processed_once(): void
+    {
+        Queue::fake();
+        $update = $this->privateMessage(77, 2001, 'hi');
+
+        $this->postJson(self::URL, $update, $this->secretHeader())->assertOk();
+        // Telegram did not get our answer in time and sends the same update again.
+        $this->postJson(self::URL, $update, $this->secretHeader())->assertOk();
+
+        $this->assertDatabaseCount('telegram_updates', 1);
+        Queue::assertPushedTimes(ProcessTelegramUpdate::class, 1);
+    }
+
+    public function test_r02_inbox_reports_a_duplicate(): void
+    {
+        Queue::fake();
+        $inbox = app(UpdateInbox::class);
+
+        $this->assertTrue($inbox->receive($this->privateMessage(78, 2001, 'hi')));
+        $this->assertFalse($inbox->receive($this->privateMessage(78, 2001, 'hi')));
+    }
+
+    public function test_update_ids_beyond_32_bits_are_stored(): void
+    {
+        Queue::fake();
+
+        $this->postJson(self::URL, $this->privateMessage(5000000000, 2001, 'hi'), $this->secretHeader())->assertOk();
+
+        $this->assertSame(5000000000, TelegramUpdate::query()->sole()->update_id);
+    }
+
+    public function test_body_without_update_id_is_rejected(): void
+    {
+        Queue::fake();
+
+        $this->postJson(self::URL, ['message' => ['text' => 'hi']], $this->secretHeader())->assertStatus(400);
+
+        $this->assertDatabaseCount('telegram_updates', 0);
+    }
+}
