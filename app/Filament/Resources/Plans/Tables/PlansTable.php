@@ -15,6 +15,9 @@ class PlansTable
     {
         return $table
             ->columns([
+                // The API takes this ID as "plan".
+                TextColumn::make('id')
+                    ->label('ID'),
                 TextColumn::make('name')
                     ->searchable(),
                 TextColumn::make('group.title'),
