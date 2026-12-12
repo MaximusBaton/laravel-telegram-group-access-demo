@@ -10,6 +10,8 @@ use App\Jobs\RemoveFromGroup;
 use App\Jobs\SendTelegramMessage;
 use App\Models\AccessCode;
 use App\Models\EventLog;
+use App\Models\Group;
+use App\Models\Member;
 use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\User;
@@ -73,6 +75,33 @@ final class AccessGrants
         );
 
         return $outcome;
+    }
+
+    /**
+     * Access given by an admin: the same rules as a code. Lifetime access is never shortened.
+     */
+    public function grantByAdmin(Member $member, Group $group, ?int $days, User $admin): RedeemOutcome
+    {
+        return DB::transaction(function () use ($member, $group, $days, $admin) {
+            $membership = Membership::query()
+                ->where('member_id', $member->id)
+                ->where('group_id', $group->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($membership !== null && $membership->isActive() && $membership->ends_at === null) {
+                return RedeemOutcome::AlreadyLifetime;
+            }
+
+            $membership ??= new Membership([
+                'member_id' => $member->id,
+                'group_id' => $group->id,
+                'status' => MembershipStatus::None,
+                'group_state' => GroupState::NotJoined,
+            ]);
+
+            return $this->apply($membership, $days, Actor::Admin, user: $admin);
+        }, attempts: 3);
     }
 
     /**

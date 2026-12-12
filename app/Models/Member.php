@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use InvalidArgumentException;
 
@@ -63,6 +64,16 @@ class Member extends Model
     public function memberships(): HasMany
     {
         return $this->hasMany(Membership::class);
+    }
+
+    /**
+     * The admin panel shows one access per person: the demo has one group.
+     *
+     * @return HasOne<Membership, $this>
+     */
+    public function latestMembership(): HasOne
+    {
+        return $this->hasOne(Membership::class)->latestOfMany();
     }
 
     public function displayName(): string
