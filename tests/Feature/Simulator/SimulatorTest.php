@@ -148,6 +148,23 @@ class SimulatorTest extends TestCase
             && $request['message']['entities'][0]['type'] === 'bot_command');
     }
 
+    public function test_joining_by_the_invite_link_is_reported_as_the_bot_api_does(): void
+    {
+        $this->act('open-link', 'anna', ['url' => DemoCodes::link(DemoCodes::JOIN)]);
+        $link = $this->joinButtonUrl('anna');
+        $this->act('open-link', 'anna', ['url' => $link]);
+
+        // ChatJoinRequest and then ChatMemberUpdated, both with the ChatInviteLink that was used.
+        Http::assertSent(fn (Request $request) => isset($request['chat_join_request'])
+            && $request['chat_join_request']['user_chat_id'] === self::ANNA
+            && $request['chat_join_request']['invite_link']['invite_link'] === $link
+            && $request['chat_join_request']['invite_link']['creates_join_request'] === true);
+        Http::assertSent(fn (Request $request) => isset($request['chat_member'])
+            && $request['chat_member']['new_chat_member']['status'] === 'member'
+            && $request['chat_member']['invite_link']['invite_link'] === $link
+            && ! isset($request['chat_member']['via_join_request']));
+    }
+
     public function test_mistakes_are_explained(): void
     {
         $this->postJson('/simulator/open-link', ['persona' => 'anna', 'url' => 'https://t.me/+no-such-link'])

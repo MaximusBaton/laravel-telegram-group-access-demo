@@ -72,13 +72,7 @@ final class SimulatedTelegram
             'from' => $user->toTelegram(),
             'user_chat_id' => $user->id,
             'date' => now()->timestamp,
-            'invite_link' => [
-                'invite_link' => $url,
-                'creator' => $this->botUser(),
-                'creates_join_request' => true,
-                'is_primary' => false,
-                'is_revoked' => false,
-            ],
+            'invite_link' => $this->inviteLink($url),
         ]);
     }
 
@@ -129,8 +123,28 @@ final class SimulatedTelegram
 
         $this->setChatStatus($chatId, $userId, 'member');
         $change = $this->chatMemberChange($group, $user, $this->botUser(), 'left', 'member');
-        $change['via_join_request'] = true;
+
+        // As in the Bot API: a person who joined by an invite link gets that link here.
+        // (via_join_request is only for join requests sent without a link.)
+        if ($group->invite_link !== null) {
+            $change['invite_link'] = $this->inviteLink($group->invite_link);
+        }
+
         $this->deliver($userId, 'chat_member', $change);
+    }
+
+    /**
+     * @return array<string, mixed> A ChatInviteLink object
+     */
+    private function inviteLink(string $url): array
+    {
+        return [
+            'invite_link' => $url,
+            'creator' => $this->botUser(),
+            'creates_join_request' => true,
+            'is_primary' => false,
+            'is_revoked' => false,
+        ];
     }
 
     /**
