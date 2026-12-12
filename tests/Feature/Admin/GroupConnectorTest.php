@@ -3,12 +3,12 @@
 namespace Tests\Feature\Admin;
 
 use App\Access\GroupConnector;
+use App\Access\GroupNotSupported;
 use App\Enums\EventType;
 use App\Models\EventLog;
 use App\Models\Group;
 use App\Models\User;
 use App\Telegram\BotApi;
-use App\Telegram\Exceptions\TelegramException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery\MockInterface;
 use Tests\TestCase;
@@ -56,7 +56,7 @@ class GroupConnectorTest extends TestCase
     public function test_connecting_again_updates_the_same_group(): void
     {
         Group::factory()->create(['chat_id' => self::CHAT_ID, 'title' => 'Old title']);
-        $this->telegram(['id' => self::CHAT_ID, 'type' => 'group', 'title' => 'New title']);
+        $this->telegram(['id' => self::CHAT_ID, 'type' => 'supergroup', 'title' => 'New title']);
 
         app(GroupConnector::class)->connect(self::CHAT_ID, $this->admin);
 
@@ -67,13 +67,30 @@ class GroupConnectorTest extends TestCase
     {
         $this->telegram(['id' => self::CHAT_ID, 'type' => 'channel', 'title' => 'News']);
 
-        $this->expectException(TelegramException::class);
+        $this->expectException(GroupNotSupported::class);
+        $this->expectExceptionMessage(GroupConnector::NOT_A_GROUP);
 
         try {
             app(GroupConnector::class)->connect(self::CHAT_ID, $this->admin);
         } finally {
             $this->assertDatabaseCount('groups', 0);
         }
+    }
+
+    public function test_a_basic_group_is_not_connected_the_bot_needs_a_supergroup(): void
+    {
+        $this->telegram(['id' => -4123456789, 'type' => 'group', 'title' => 'Book Club']);
+
+        try {
+            app(GroupConnector::class)->connect(-4123456789, $this->admin);
+            $this->fail('A basic group was connected.');
+        } catch (GroupNotSupported $e) {
+            $this->assertStringContainsString('the bot needs a supergroup', $e->getMessage());
+            $this->assertStringContainsString('works only in supergroups', $e->getMessage());
+        }
+
+        $this->assertDatabaseCount('groups', 0);
+        $this->assertDatabaseCount('event_logs', 0);
     }
 
     public function test_r10_missing_rights_are_listed(): void

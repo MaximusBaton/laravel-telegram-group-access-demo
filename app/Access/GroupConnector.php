@@ -18,16 +18,32 @@ final class GroupConnector
 {
     public function __construct(private readonly BotApi $bot) {}
 
+    public const BASIC_GROUP = 'This is a basic group, and the bot needs a supergroup: '
+        .'the Telegram method the bot uses to remove people works only in supergroups. '
+        .'When this group becomes a supergroup, connect it again with its new chat ID.';
+
+    public const NOT_A_GROUP = 'This chat is not a group.';
+
     /**
+     * Only supergroups: the bot removes people with unbanChatMember, which the Bot API offers
+     * for supergroups (and channels). A connected group that later becomes a supergroup is
+     * followed automatically (R14).
+     *
      * @throws TelegramException when Telegram does not know the chat or the bot is not in it
+     * @throws GroupNotSupported for a basic group, a channel or a private chat
      */
     public function connect(int $chatId, User $admin): Group
     {
         $chat = $this->bot->getChat($chatId);
         $title = $chat['title'] ?? null;
+        $type = $chat['type'] ?? null;
 
-        if (! in_array($chat['type'] ?? null, ['group', 'supergroup'], true) || ! is_string($title)) {
-            throw new TelegramException('getChat', 0, 'This chat is not a group');
+        if ($type === 'group') {
+            throw new GroupNotSupported(self::BASIC_GROUP);
+        }
+
+        if ($type !== 'supergroup' || ! is_string($title)) {
+            throw new GroupNotSupported(self::NOT_A_GROUP);
         }
 
         return DB::transaction(function () use ($chatId, $title, $admin) {

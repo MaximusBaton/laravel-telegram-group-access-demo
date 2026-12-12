@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Groups\Pages;
 
 use App\Access\GroupConnector;
+use App\Access\GroupNotSupported;
 use App\Filament\CurrentAdmin;
 use App\Filament\Resources\Groups\GroupResource;
 use App\Telegram\Exceptions\TelegramException;
@@ -20,7 +21,7 @@ class ListGroups extends ListRecords
         return [
             Action::make('connect')
                 ->label('Connect group')
-                ->modalDescription('Add the bot to the group as an admin with "Invite users" and "Ban users", then enter the group\'s chat ID. Supergroup IDs start with -100.')
+                ->modalDescription('The group must be a supergroup: the Telegram method the bot uses to remove people works only there. Add the bot to it as an admin with "Invite users via link" and "Ban users", then enter its chat ID. Supergroup IDs start with -100.')
                 ->schema([
                     TextInput::make('chat_id')
                         ->label('Chat ID')
@@ -32,6 +33,10 @@ class ListGroups extends ListRecords
                 ->action(function (array $data, GroupConnector $connector): void {
                     try {
                         $group = $connector->connect((int) $data['chat_id'], CurrentAdmin::get());
+                    } catch (GroupNotSupported $e) {
+                        Notification::make()->danger()->title('This chat cannot be connected')->body($e->getMessage())->persistent()->send();
+
+                        return;
                     } catch (TelegramException $e) {
                         Notification::make()->danger()->title('Could not connect the group')->body($e->description)->send();
 

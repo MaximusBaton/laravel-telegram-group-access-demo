@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Access\GroupConnector;
 use App\Access\MembershipQueries;
 use App\Enums\Actor;
 use App\Enums\EventType;
@@ -25,17 +26,20 @@ use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\TelegramUpdate;
 use App\Models\User;
+use App\Telegram\BotApi;
 use App\Telegram\BotMessages;
 use App\Telegram\UpdateInbox;
 use Database\Seeders\DemoSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Livewire\Livewire;
+use Mockery\MockInterface;
 use Tests\Support\BotTesting;
 use Tests\TestCase;
 
@@ -393,6 +397,20 @@ class AdminPanelTest extends TestCase
         Livewire::test(ListGroups::class)
             ->callAction('connect', ['chat_id' => 12345])
             ->assertHasActionErrors(['chat_id']);
+    }
+
+    public function test_a_basic_group_is_refused_with_the_reason(): void
+    {
+        $this->actingAs($this->admin);
+        $this->mock(BotApi::class, fn (MockInterface $mock) => $mock->shouldReceive('getChat')
+            ->andReturn(['id' => -4123456789, 'type' => 'group', 'title' => 'Book Club']));
+
+        Livewire::test(ListGroups::class)
+            ->assertActionExists('connect')
+            ->callAction('connect', ['chat_id' => -4123456789])
+            ->assertNotified(Notification::make()->danger()->title('This chat cannot be connected')->body(GroupConnector::BASIC_GROUP)->persistent());
+
+        $this->assertFalse(Group::query()->where('chat_id', -4123456789)->exists());
     }
 
     public function test_the_event_log_is_filtered_by_member_type_and_date(): void
