@@ -111,12 +111,25 @@ final class BotMessages
             .'Send me a new code to get back in.';
     }
 
+    public static function accessRevoked(Group $group): string
+    {
+        return 'Your access to '.self::title($group).' has been revoked. If you think this is a mistake, contact the group admin.';
+    }
+
     /**
      * @return array<string, mixed>
      */
     public static function joinButton(string $inviteLink, string $label = 'Join the group'): array
     {
         return ['inline_keyboard' => [[['text' => $label, 'url' => $inviteLink]]]];
+    }
+
+    /**
+     * The t.me link that opens the bot and sends it /start with the code.
+     */
+    public static function startLink(string $code): string
+    {
+        return 'https://t.me/'.config('telegram.bot_username').'?start='.$code;
     }
 
     public static function date(CarbonInterface $date): string

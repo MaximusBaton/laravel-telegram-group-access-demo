@@ -2,6 +2,8 @@
 
 namespace App\Simulator;
 
+use App\Telegram\BotMessages;
+
 /**
  * Single-use codes with known values, created by the demo seeder and listed in the README.
  */
@@ -13,6 +15,6 @@ final class DemoCodes
 
     public static function link(string $code): string
     {
-        return 'https://t.me/'.config('telegram.bot_username').'?start='.$code;
+        return BotMessages::startLink($code);
     }
 }

@@ -13,7 +13,7 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $expires_at
  * @property Carbon|null $revoked_at
  */
-#[Fillable(['plan_id', 'code_hash', 'last_four', 'max_uses', 'used_count', 'expires_at', 'revoked_at'])]
+#[Fillable(['plan_id', 'external_id', 'membership_id', 'code_hash', 'last_four', 'max_uses', 'used_count', 'expires_at', 'revoked_at'])]
 class AccessCode extends Model
 {
     /**
@@ -37,6 +37,14 @@ class AccessCode extends Model
     public function plan(): BelongsTo
     {
         return $this->belongsTo(Plan::class);
+    }
+
+    /**
+     * @return BelongsTo<Membership, $this>
+     */
+    public function membership(): BelongsTo
+    {
+        return $this->belongsTo(Membership::class);
     }
 
     public static function hash(string $code): string

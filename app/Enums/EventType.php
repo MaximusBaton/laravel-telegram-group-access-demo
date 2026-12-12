@@ -22,4 +22,9 @@ enum EventType: string
     case BotRightsChanged = 'bot_rights_changed';
     case GroupMigrated = 'group_migrated';
     case PersonalDataErased = 'personal_data_erased';
+    case CodesCreated = 'codes_created';
+    case CodeRevoked = 'code_revoked';
+    case GrantCreated = 'grant_created';
+    case GrantRevoked = 'grant_revoked';
+    case GroupConnected = 'group_connected';
 }

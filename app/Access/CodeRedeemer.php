@@ -25,7 +25,7 @@ final class CodeRedeemer
     // Telegram /start parameters: up to 64 characters of A-Z, a-z, 0-9, _ and -.
     public const CODE_PATTERN = '/^[A-Za-z0-9_-]{1,64}$/';
 
-    public function __construct(private readonly Reminders $reminders) {}
+    public function __construct(private readonly AccessGrants $grants) {}
 
     public function redeem(Member $member, string $code): RedeemResult
     {
@@ -98,41 +98,10 @@ final class CodeRedeemer
                 'group_state' => GroupState::NotJoined,
             ]);
 
-            if ($membership->exists && $membership->isActive() && $membership->ends_at !== null) {
-                // R06 and renewals: a new code adds to the current end date, not to today.
-                $outcome = $plan->isLifetime() ? RedeemOutcome::MadeLifetime : RedeemOutcome::Extended;
-                $membership->ends_at = $plan->duration_days === null ? null : $membership->ends_at->copy()->addDays($plan->duration_days);
-            } else {
-                $outcome = RedeemOutcome::Granted;
-                $membership->starts_at = now();
-                $membership->ends_at = $plan->duration_days === null ? null : now()->addDays($plan->duration_days);
+            $outcome = $this->grants->apply($membership, $plan->duration_days, Actor::Bot, $plan, $code);
 
-                // Removal had failed, so the person is still in the group.
-                if ($membership->group_state === GroupState::RemovalFailed) {
-                    $membership->group_state = GroupState::InGroup;
-                }
-
-                $membership->removal_error = null;
-                $membership->removal_retry_at = null;
-            }
-
-            $membership->status = MembershipStatus::Active;
-            $membership->plan_id = $plan->id;
-            $membership->access_code_id = $code->id;
-            $membership->save();
-
-            $this->reminders->skipPointless($membership);
-
-            EventLog::record(
-                $outcome === RedeemOutcome::Granted ? EventType::AccessGranted : EventType::AccessExtended,
-                Actor::Bot,
-                $membership,
-                data: [
-                    'plan' => $plan->name,
-                    'code_last_four' => $code->last_four,
-                    'ends_at' => $membership->ends_at?->toIso8601String(),
-                ],
-            );
+            // Remembered so that revoking an API grant can end the access it gave.
+            $code->update(['membership_id' => $membership->id]);
 
             return new RedeemResult($outcome, $membership);
         }, attempts: 3);
