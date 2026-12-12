@@ -3,7 +3,10 @@
 namespace App\Filament\Resources\Members\Tables;
 
 use App\Access\AccessGrants;
+use App\Access\AccessMessages;
+use App\Access\Delivery;
 use App\Access\ErasureBlocked;
+use App\Access\MemberMessenger;
 use App\Access\MembershipQueries;
 use App\Access\PersonalDataEraser;
 use App\Access\RedeemOutcome;
@@ -15,6 +18,7 @@ use App\Filament\Resources\EventLogs\EventLogResource;
 use App\Models\Group;
 use App\Models\Member;
 use App\Models\Membership;
+use App\Telegram\BotMessages;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Select;
@@ -61,7 +65,7 @@ class MembersTable
                         default => 'gray',
                     }),
                 TextColumn::make('ends_at')
-                    ->label('Ends')
+                    ->label('Ends (UTC)')
                     ->state(fn (Member $record): ?string => self::endsAt($record->latestMembership))
                     ->placeholder('—'),
                 TextColumn::make('group_state')
@@ -123,7 +127,7 @@ class MembersTable
             ->label('Give or extend access')
             ->icon('heroicon-o-plus-circle')
             ->hidden(fn (Member $record): bool => $record->erased_at !== null)
-            ->modalDescription('Active access is extended from its end date; otherwise it starts now. Lifetime access is never shortened.')
+            ->modalDescription('Active access is extended from its end date; otherwise it starts now. Lifetime access is never shortened. The bot tells the person.')
             ->schema(fn (Member $record): array => [
                 Select::make('group_id')
                     ->label('Group')
@@ -140,22 +144,24 @@ class MembersTable
                     ->required(fn (Get $get): bool => ! $get('lifetime'))
                     ->hidden(fn (Get $get): bool => (bool) $get('lifetime')),
             ])
-            ->action(function (Member $record, array $data, AccessGrants $grants): void {
+            ->action(function (Member $record, array $data, AccessGrants $grants, AccessMessages $messages, MemberMessenger $messenger): void {
                 $group = Group::query()->findOrFail((int) $data['group_id']);
                 $days = ($data['lifetime'] ?? false) ? null : (int) $data['days'];
-                $outcome = $grants->grantByAdmin($record, $group, $days, CurrentAdmin::get());
+                $result = $grants->grantByAdmin($record, $group, $days, CurrentAdmin::get());
 
-                if ($outcome === RedeemOutcome::AlreadyLifetime) {
+                if ($result->outcome === RedeemOutcome::AlreadyLifetime || $result->membership === null) {
                     Notification::make()->warning()->title('This person already has lifetime access')->send();
 
                     return;
                 }
 
-                Notification::make()->success()->title(match ($outcome) {
+                // Access is saved first: a message that does not arrive changes nothing.
+                [$text, $replyMarkup] = $messages->granted($result->membership, $result->outcome);
+                self::notify(match ($result->outcome) {
                     RedeemOutcome::Extended => 'Access extended',
                     RedeemOutcome::MadeLifetime => 'Access made lifetime',
                     default => 'Access given',
-                })->send();
+                }, $messenger->sendNow($record, $text, $replyMarkup));
             });
     }
 
@@ -167,16 +173,30 @@ class MembersTable
             ->color('danger')
             ->visible(fn (Member $record): bool => $record->latestMembership?->isActive() === true)
             ->requiresConfirmation()
-            ->modalDescription('Access ends now and the bot removes this person from the group. They can come back with a new code.')
-            ->action(function (Member $record, AccessGrants $grants): void {
+            ->modalDescription('Access ends now and the bot removes this person from the group and tells them. They can come back with a new code.')
+            ->action(function (Member $record, AccessGrants $grants, MemberMessenger $messenger): void {
                 $membership = $record->latestMembership;
 
-                if ($membership !== null) {
-                    $grants->revoke($membership, Actor::Admin, CurrentAdmin::get());
+                if ($membership === null || ! $grants->revoke($membership, Actor::Admin, CurrentAdmin::get(), message: false)) {
+                    Notification::make()->warning()->title('This access had already ended')->send();
+
+                    return;
                 }
 
-                Notification::make()->success()->title('Access revoked')->send();
+                self::notify('Access revoked', $messenger->sendNow($record, BotMessages::accessRevoked($membership->group)));
             });
+    }
+
+    private static function notify(string $title, Delivery $delivery): void
+    {
+        match ($delivery) {
+            Delivery::Sent => Notification::make()->success()->title($title)->body('The bot told them.')->send(),
+            Delivery::Later => Notification::make()->success()->title($title)
+                ->body('Telegram is not responding right now, so the bot will send the message later.')->send(),
+            Delivery::NotDelivered => Notification::make()->warning()->title($title)
+                ->body("The bot's message did not reach this person: they blocked the bot or never started it. The details are in the event log.")
+                ->persistent()->send(),
+        };
     }
 
     private static function removeAction(): Action

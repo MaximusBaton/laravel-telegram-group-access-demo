@@ -2,6 +2,7 @@
 
 namespace App\Telegram\Handlers;
 
+use App\Access\AccessMessages;
 use App\Access\CodeRedeemer;
 use App\Access\InviteLinks;
 use App\Access\RedeemOutcome;
@@ -21,6 +22,7 @@ final class PrivateMessageHandler
     public function __construct(
         private readonly CodeRedeemer $redeemer,
         private readonly InviteLinks $inviteLinks,
+        private readonly AccessMessages $accessMessages,
     ) {}
 
     /**
@@ -96,20 +98,8 @@ final class PrivateMessageHandler
             return;
         }
 
-        $text = match (true) {
-            $result->outcome === RedeemOutcome::MadeLifetime => BotMessages::accessMadeLifetime($group),
-            $result->outcome === RedeemOutcome::Extended && $membership->ends_at !== null => BotMessages::accessExtended($group, $membership->ends_at),
-            default => BotMessages::accessGranted($group, $membership->ends_at),
-        };
-
-        $inGroup = $membership->group_state === GroupState::InGroup;
-        $link = $inGroup ? null : $this->inviteLinks->forGroup($group);
-
-        $this->reply(
-            $chatId,
-            $text."\n\n".BotMessages::joinHint($inGroup, $link !== null),
-            $link !== null ? BotMessages::joinButton($link) : null,
-        );
+        [$text, $replyMarkup] = $this->accessMessages->granted($membership, $result->outcome);
+        $this->reply($chatId, $text, $replyMarkup);
     }
 
     private function status(int $chatId, Member $member): void

@@ -27,4 +27,5 @@ enum EventType: string
     case GrantCreated = 'grant_created';
     case GrantRevoked = 'grant_revoked';
     case GroupConnected = 'group_connected';
+    case MessageUndeliverable = 'message_undeliverable';
 }

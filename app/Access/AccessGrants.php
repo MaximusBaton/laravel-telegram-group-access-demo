@@ -80,7 +80,7 @@ final class AccessGrants
     /**
      * Access given by an admin: the same rules as a code. Lifetime access is never shortened.
      */
-    public function grantByAdmin(Member $member, Group $group, ?int $days, User $admin): RedeemOutcome
+    public function grantByAdmin(Member $member, Group $group, ?int $days, User $admin): RedeemResult
     {
         return DB::transaction(function () use ($member, $group, $days, $admin) {
             $membership = Membership::query()
@@ -90,7 +90,7 @@ final class AccessGrants
                 ->first();
 
             if ($membership !== null && $membership->isActive() && $membership->ends_at === null) {
-                return RedeemOutcome::AlreadyLifetime;
+                return new RedeemResult(RedeemOutcome::AlreadyLifetime, $membership);
             }
 
             $membership ??= new Membership([
@@ -100,23 +100,25 @@ final class AccessGrants
                 'group_state' => GroupState::NotJoined,
             ]);
 
-            return $this->apply($membership, $days, Actor::Admin, user: $admin);
+            return new RedeemResult($this->apply($membership, $days, Actor::Admin, user: $admin), $membership);
         }, attempts: 3);
     }
 
     /**
      * Ends access at once and removes the person from the group. Safe to call again.
+     * The person gets a message from the queue, unless $message is false: the admin panel
+     * sends it itself, to show whether it arrived. Returns false when there was no access to end.
      */
-    public function revoke(Membership $membership, Actor $actor, ?User $user = null): void
+    public function revoke(Membership $membership, Actor $actor, ?User $user = null, bool $message = true): bool
     {
-        DB::transaction(function () use ($membership, $actor, $user) {
+        return DB::transaction(function () use ($membership, $actor, $user, $message) {
             $membership = Membership::query()->with('member', 'group')->lockForUpdate()->findOrFail($membership->id);
 
             if (! $membership->isActive()) {
                 // Nothing to end; a person still in the group without access is removed all the same.
                 $this->removeIfInGroup($membership);
 
-                return;
+                return false;
             }
 
             $membership->update(['status' => MembershipStatus::Revoked]);
@@ -125,9 +127,11 @@ final class AccessGrants
 
             $member = $membership->member;
 
-            if ($member->can_message && $member->telegram_id !== null) {
+            if ($message && $member->can_message && $member->telegram_id !== null) {
                 SendTelegramMessage::dispatch($member->telegram_id, BotMessages::accessRevoked($membership->group));
             }
+
+            return true;
         });
     }
 
