@@ -26,8 +26,8 @@ class GroupsTable
                     ->state(fn (Group $record): string => $record->missingRights() === [] ? 'OK' : 'Missing: '.implode(', ', $record->missingRights()))
                     ->color(fn (Group $record): string => $record->missingRights() === [] ? 'success' : 'danger'),
                 TextColumn::make('rights_checked_at')
-                    ->label('Checked')
-                    ->dateTime()
+                    ->label('Checked (UTC)')
+                    ->dateTime('j M Y, H:i')
                     ->placeholder('Never'),
                 TextColumn::make('memberships_count')
                     ->label('People')

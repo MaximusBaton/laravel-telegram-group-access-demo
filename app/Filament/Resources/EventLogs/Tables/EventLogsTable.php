@@ -6,12 +6,14 @@ use App\Enums\Actor;
 use App\Enums\EventType;
 use App\Models\EventLog;
 use App\Models\Member;
+use App\Telegram\BotMessages;
 use Filament\Forms\Components\DatePicker;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\Filter;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 
 class EventLogsTable
 {
@@ -22,8 +24,8 @@ class EventLogsTable
             ->defaultSort('id', 'desc')
             ->columns([
                 TextColumn::make('created_at')
-                    ->label('When')
-                    ->dateTime(),
+                    ->label('When (UTC)')
+                    ->dateTime('j M Y, H:i'),
                 TextColumn::make('type')
                     ->badge()
                     ->formatStateUsing(fn (EventType $state): string => self::label($state->value))
@@ -58,16 +60,16 @@ class EventLogsTable
                     ->options(collect(EventType::cases())->mapWithKeys(fn (EventType $type) => [$type->value => self::label($type->value)])->all()),
                 Filter::make('date')
                     ->schema([
-                        DatePicker::make('from'),
-                        DatePicker::make('until'),
+                        DatePicker::make('from')->label('From (UTC)'),
+                        DatePicker::make('until')->label('Until (UTC)'),
                     ])
                     ->query(fn (Builder $query, array $data): Builder => $query
                         ->when($data['from'] ?? null, fn (Builder $query, string $date) => $query->where('created_at', '>=', $date.' 00:00:00'))
                         ->when($data['until'] ?? null, fn (Builder $query, string $date) => $query->where('created_at', '<=', $date.' 23:59:59')))
                     ->indicateUsing(fn (array $data): ?string => match (true) {
-                        filled($data['from'] ?? null) && filled($data['until'] ?? null) => "{$data['from']} – {$data['until']}",
-                        filled($data['from'] ?? null) => "From {$data['from']}",
-                        filled($data['until'] ?? null) => "Until {$data['until']}",
+                        filled($data['from'] ?? null) && filled($data['until'] ?? null) => "{$data['from']} – {$data['until']} (UTC)",
+                        filled($data['from'] ?? null) => "From {$data['from']} (UTC)",
+                        filled($data['until'] ?? null) => "Until {$data['until']} (UTC)",
                         default => null,
                     }),
             ]);
@@ -88,7 +90,17 @@ class EventLogsTable
         }
 
         return collect($data)
-            ->map(fn (mixed $value, string $key): string => self::label($key).': '.(is_scalar($value) ? (string) $value : (string) json_encode($value)))
+            ->map(fn (mixed $value, string $key): string => self::label($key).': '.self::value($value))
             ->implode(', ');
+    }
+
+    private static function value(mixed $value): string
+    {
+        // Times are stored as ISO 8601; shown the same way as everywhere else in the panel.
+        if (is_string($value) && preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/', $value) === 1) {
+            return BotMessages::date(Carbon::parse($value));
+        }
+
+        return is_scalar($value) ? (string) $value : (string) json_encode($value);
     }
 }

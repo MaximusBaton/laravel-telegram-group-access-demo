@@ -17,7 +17,15 @@ class AccessCodeResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedKey;
 
+    protected static ?string $navigationLabel = 'Access codes';
+
     protected static ?int $navigationSort = 2;
+
+    // Sentence case, like the menu: Filament would say "Access Codes".
+    public static function getBreadcrumb(): string
+    {
+        return 'Access codes';
+    }
 
     public static function table(Table $table): Table
     {

@@ -29,6 +29,12 @@ class EventLogResource extends Resource
         return false;
     }
 
+    // Sentence case, like the menu: Filament would say "Event Log".
+    public static function getBreadcrumb(): string
+    {
+        return 'Event log';
+    }
+
     public static function table(Table $table): Table
     {
         return EventLogsTable::configure($table);

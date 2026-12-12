@@ -18,7 +18,7 @@ class AccessStats extends StatsOverviewWidget
             + Group::query()->get()->filter(fn (Group $group) => $group->missingRights() !== [])->count();
 
         return [
-            Stat::make('Active accesses', MembershipQueries::active(Membership::query())->count()),
+            Stat::make('Active members', MembershipQueries::active(Membership::query())->count()),
             Stat::make('Ending within 7 days', MembershipQueries::endingWithinDays(Membership::query(), 7)->count()),
             Stat::make('Needs attention', $attention)
                 ->description($attention === 0 ? 'Nothing to do' : 'See the lists below')

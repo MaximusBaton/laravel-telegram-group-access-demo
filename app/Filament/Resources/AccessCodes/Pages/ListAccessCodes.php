@@ -10,6 +10,8 @@ class ListAccessCodes extends ListRecords
 {
     protected static string $resource = AccessCodeResource::class;
 
+    protected static ?string $title = 'Access codes';
+
     protected function getHeaderActions(): array
     {
         return [

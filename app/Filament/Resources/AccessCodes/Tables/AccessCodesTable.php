@@ -31,14 +31,16 @@ class AccessCodesTable
                     ->state(fn (AccessCode $record): string => self::status($record))
                     ->color(fn (string $state): string => $state === 'Usable' ? 'success' : ($state === 'Revoked' ? 'danger' : 'gray')),
                 TextColumn::make('expires_at')
-                    ->dateTime()
+                    ->label('Expires (UTC)')
+                    ->dateTime('j M Y, H:i')
                     ->placeholder('Never'),
                 TextColumn::make('external_id')
                     ->label('API grant')
                     ->placeholder('—')
                     ->searchable(),
                 TextColumn::make('created_at')
-                    ->dateTime()
+                    ->label('Created (UTC)')
+                    ->dateTime('j M Y, H:i')
                     ->sortable(),
             ])
             ->filters([

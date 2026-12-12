@@ -15,6 +15,7 @@ use App\Filament\Resources\Members\Pages\ListMembers;
 use App\Filament\Resources\Plans\Pages\EditPlan;
 use App\Filament\Resources\Plans\Pages\ListPlans;
 use App\Filament\Widgets\AccessStats;
+use App\Filament\Widgets\GroupsMissingRights;
 use App\Filament\Widgets\MembershipsNeedingAttention;
 use App\Models\AccessCode;
 use App\Models\EventLog;
@@ -24,9 +25,11 @@ use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\TelegramUpdate;
 use App\Models\User;
+use App\Telegram\BotMessages;
 use App\Telegram\UpdateInbox;
 use Database\Seeders\DemoSeeder;
 use Filament\Actions\Testing\TestAction;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Log\Events\MessageLogged;
@@ -425,5 +428,63 @@ class AdminPanelTest extends TestCase
         Livewire::withQueryParams(['filters' => ['member' => ['value' => $mia->id]]])
             ->test(ListEventLogs::class)
             ->assertCountTableRecords(EventLog::query()->where('member_id', $mia->id)->count());
+    }
+
+    public function test_the_dashboard_explains_problems_in_plain_words(): void
+    {
+        $this->actingAs($this->admin);
+        $ava = $this->membershipOf('Ava');
+
+        Livewire::test(MembershipsNeedingAttention::class)
+            ->assertSee("This person is a group admin, so the bot can't remove them. Take away their admin rights in Telegram first.")
+            ->assertSee('Telegram did not respond. The bot tries again at '.$ava->removal_retry_at?->format('H:i').' UTC.')
+            ->assertSee('In the group without valid access.')
+            ->assertDontSee('unbanChatMember')
+            ->assertDontSee('502')
+            ->assertDontSee('Bad Request');
+    }
+
+    public function test_every_time_in_the_panel_is_marked_utc(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->get('/admin/members')->assertSee('Ends (UTC)');
+        $this->get('/admin/access-codes')->assertSee('Expires (UTC)')->assertSee('Created (UTC)');
+        $this->get('/admin/groups')->assertSee('Checked (UTC)');
+        $this->get('/admin/event-logs')->assertSee('When (UTC)');
+        $this->get('/admin/access-codes/create')->assertSee('Codes expire at (UTC)');
+
+        // Times inside event details too.
+        $membership = $this->membershipOf('Sofia');
+        Livewire::test(ListMembers::class)
+            ->callAction(TestAction::make('extend')->table($membership->member), ['group_id' => $membership->group_id, 'lifetime' => false, 'days' => 5]);
+        Livewire::test(ListEventLogs::class)
+            ->assertSee('Ends at: '.BotMessages::date($membership->refresh()->ends_at ?? now()));
+    }
+
+    public function test_the_dashboard_and_menu_wording(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->assertSame([AccessStats::class, GroupsMissingRights::class, MembershipsNeedingAttention::class], collect(Filament::getPanel('admin')->getWidgets())->sort()->values()->all());
+        Livewire::test(AccessStats::class)->assertSee('Active members')->assertDontSee('Active accesses');
+
+        $this->get('/admin')
+            ->assertOk()
+            ->assertDontSee('fi-account-widget')
+            ->assertSee('Access codes')
+            ->assertDontSee('Access Codes')
+            ->assertSee('Event log')
+            ->assertDontSee('Event Log');
+    }
+
+    public function test_the_menu_links_to_the_simulator_only_in_fake_mode(): void
+    {
+        $this->actingAs($this->admin);
+
+        $this->get('/admin')->assertSee('href="'.route('simulator.show').'"', false)->assertSee('Simulator');
+
+        config(['telegram.driver' => 'bot']);
+        $this->get('/admin')->assertDontSee('href="'.route('simulator.show').'"', false);
     }
 }

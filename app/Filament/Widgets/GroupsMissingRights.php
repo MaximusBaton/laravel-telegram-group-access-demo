@@ -45,8 +45,8 @@ class GroupsMissingRights extends TableWidget
                         default => $right,
                     }, $record->missingRights()))),
                 TextColumn::make('rights_checked_at')
-                    ->label('Checked')
-                    ->dateTime()
+                    ->label('Checked (UTC)')
+                    ->dateTime('j M Y, H:i')
                     ->placeholder('Never'),
             ])
             ->recordActions([
