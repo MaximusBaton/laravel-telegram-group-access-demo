@@ -7,7 +7,11 @@ use App\Jobs\ProcessTelegramUpdate;
 use App\Models\TelegramUpdate;
 use App\Telegram\UpdateInbox;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Queue\Events\JobQueueing;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
+use RuntimeException;
 use Tests\Support\TelegramUpdates;
 use Tests\TestCase;
 
@@ -100,5 +104,36 @@ class WebhookTest extends TestCase
         $this->postJson(self::URL, ['message' => ['text' => 'hi']], $this->secretHeader())->assertStatus(400);
 
         $this->assertDatabaseCount('telegram_updates', 0);
+    }
+
+    public function test_r02_update_is_not_lost_when_queueing_fails_after_it_was_stored(): void
+    {
+        config(['queue.default' => 'database']);
+        $this->withoutExceptionHandling();
+        $update = $this->privateMessage(80, 2001, 'hi');
+
+        // The update row is written, then putting the job on the queue fails.
+        Event::listen(JobQueueing::class, function () {
+            throw new RuntimeException('Queue is down');
+        });
+
+        try {
+            $this->postJson(self::URL, $update, $this->secretHeader());
+            $this->fail('No exception');
+        } catch (RuntimeException $e) {
+            $this->assertSame('Queue is down', $e->getMessage());
+        }
+
+        // Telegram got an error, so nothing must be kept that would turn its retry into a "duplicate".
+        $this->assertDatabaseCount('telegram_updates', 0);
+        $this->assertDatabaseCount('jobs', 0);
+
+        Event::forget(JobQueueing::class);
+        $this->postJson(self::URL, $update, $this->secretHeader())->assertOk();
+
+        $stored = TelegramUpdate::query()->sole();
+        $job = DB::table('jobs')->sole();
+        $this->assertStringContainsString('ProcessTelegramUpdate', (string) $job->payload);
+        $this->assertStringContainsString('i:'.$stored->id.';', (string) $job->payload);
     }
 }

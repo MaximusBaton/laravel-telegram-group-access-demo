@@ -6,6 +6,7 @@ use App\Enums\UpdateStatus;
 use App\Jobs\ProcessTelegramUpdate;
 use App\Models\TelegramUpdate;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 /**
@@ -33,21 +34,25 @@ final class UpdateInbox
         // In chat_member updates, "from" is whoever made the change; the person concerned is new_chat_member.
         $subjectId = data_get($body, 'new_chat_member.user.id', $fromId);
 
-        try {
-            $stored = TelegramUpdate::query()->create([
-                'update_id' => $updateId,
-                'type' => is_string($type) ? $type : null,
-                'from_id' => is_int($fromId) ? $fromId : null,
-                'subject_id' => is_int($subjectId) ? $subjectId : null,
-                'payload' => $update,
-                'status' => UpdateStatus::Pending,
-            ]);
-        } catch (UniqueConstraintViolationException) {
-            return false;
-        }
+        // The jobs table is in the same database and after_commit is off, so the update and its job
+        // are saved together: a failure in between cannot leave an update that is never processed.
+        return DB::transaction(function () use ($update, $updateId, $type, $fromId, $subjectId) {
+            try {
+                $stored = TelegramUpdate::query()->create([
+                    'update_id' => $updateId,
+                    'type' => is_string($type) ? $type : null,
+                    'from_id' => is_int($fromId) ? $fromId : null,
+                    'subject_id' => is_int($subjectId) ? $subjectId : null,
+                    'payload' => $update,
+                    'status' => UpdateStatus::Pending,
+                ]);
+            } catch (UniqueConstraintViolationException) {
+                return false;
+            }
 
-        ProcessTelegramUpdate::dispatch($stored->id);
+            ProcessTelegramUpdate::dispatch($stored->id);
 
-        return true;
+            return true;
+        });
     }
 }
