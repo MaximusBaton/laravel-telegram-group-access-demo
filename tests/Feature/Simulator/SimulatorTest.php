@@ -1,0 +1,162 @@
+<?php
+
+namespace Tests\Feature\Simulator;
+
+use App\Enums\GroupState;
+use App\Enums\MembershipStatus;
+use App\Models\Member;
+use App\Models\Membership;
+use App\Simulator\DemoCodes;
+use App\Simulator\SimulatedTelegram;
+use App\Telegram\BotMessages;
+use App\Telegram\UpdateInbox;
+use Database\Seeders\DemoSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class SimulatorTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private const ANNA = 5100000001;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->seed(DemoSeeder::class);
+
+        // The simulator posts to the webhook over HTTP; here the request is handed to the same inbox.
+        Http::fake(['app:8000/api/telegram/webhook' => function (Request $request) {
+            $this->assertSame('test-webhook-secret', $request->header('X-Telegram-Bot-Api-Secret-Token')[0] ?? null);
+            app(UpdateInbox::class)->receive($request->data());
+
+            return Http::response(['ok' => true]);
+        }]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function act(string $action, string $persona, array $data = []): void
+    {
+        $this->postJson("/simulator/{$action}", ['persona' => $persona] + $data)->assertOk();
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function state(string $persona): array
+    {
+        /** @var array<string, mixed> */
+        return $this->getJson('/simulator/state?persona='.$persona)->assertOk()->json();
+    }
+
+    private function joinButtonUrl(string $persona): string
+    {
+        $chat = $this->state($persona)['chat'];
+        $buttons = array_merge(...array_map(fn (array $item) => $item['buttons'] ?? [], $chat));
+
+        return (string) end($buttons)['url'];
+    }
+
+    private function anna(): Membership
+    {
+        return Membership::query()->whereHas('member', fn ($query) => $query->where('telegram_id', self::ANNA))->sole();
+    }
+
+    public function test_the_whole_path_code_join_expiry_removal_and_return(): void
+    {
+        // 1. Anna opens the link with the first code.
+        $this->act('open-link', 'anna', ['url' => DemoCodes::link(DemoCodes::JOIN)]);
+        $this->assertTrue($this->anna()->isActive());
+        $this->assertSame(GroupState::NotJoined, $this->anna()->group_state);
+
+        // 2. She taps "Join the group": a join request, approved, and she is in.
+        $this->act('open-link', 'anna', ['url' => $this->joinButtonUrl('anna')]);
+        $this->assertSame(GroupState::InGroup, $this->anna()->group_state);
+        $this->assertTrue($this->state('anna')['group']['you_are_in']);
+
+        // 3. Alex got the group link forwarded: declined.
+        $this->act('open-link', 'alex', ['url' => $this->joinButtonUrl('anna')]);
+        $this->assertFalse($this->state('alex')['group']['you_are_in']);
+        $this->assertSame('bot', end($this->state('alex')['chat'])['from']);
+
+        // 4. Fast-forward to the end: expired, removed from the group, told.
+        $this->act('fast-forward', 'anna', ['to' => 'expired']);
+        $this->assertSame(MembershipStatus::Expired, $this->anna()->status);
+        $this->assertSame(GroupState::Left, $this->anna()->group_state);
+        $this->assertFalse($this->state('anna')['group']['you_are_in']);
+        $chat = $this->state('anna')['chat'];
+        $this->assertSame(BotMessages::accessEnded(Membership::query()->firstOrFail()->group), end($chat)['html']);
+
+        // 5. The second code brings her back.
+        $this->act('open-link', 'anna', ['url' => DemoCodes::link(DemoCodes::RETURN)]);
+        $this->act('open-link', 'anna', ['url' => $this->joinButtonUrl('anna')]);
+        $this->assertTrue($this->anna()->isActive());
+        $this->assertSame(GroupState::InGroup, $this->anna()->group_state);
+    }
+
+    public function test_blocking_the_bot_reaches_the_bot_and_writing_again_unblocks(): void
+    {
+        $this->act('message', 'maria', ['text' => '/start']);
+        $this->act('block', 'maria', ['blocked' => true]);
+
+        $maria = Member::query()->where('telegram_id', 5100000003)->sole();
+        $this->assertFalse($maria->can_message);
+
+        $this->act('message', 'maria', ['text' => '/help']);
+        $this->assertTrue($maria->refresh()->can_message);
+        $this->assertFalse($this->state('maria')['persona']['blocked_bot']);
+    }
+
+    public function test_leaving_the_group_keeps_access(): void
+    {
+        $this->act('open-link', 'anna', ['url' => DemoCodes::link(DemoCodes::JOIN)]);
+        $this->act('open-link', 'anna', ['url' => $this->joinButtonUrl('anna')]);
+
+        $this->act('leave', 'anna');
+
+        $this->assertSame(GroupState::Left, $this->anna()->group_state);
+        $this->assertTrue($this->anna()->isActive());
+    }
+
+    public function test_the_bot_cannot_remove_an_admin_in_the_simulator_either(): void
+    {
+        $emma = Membership::query()->whereHas('member', fn ($query) => $query->where('first_name', 'Emma'))->sole();
+        $emma->update(['removal_error' => null, 'removal_retry_at' => now()->subMinute()]);
+
+        $this->runCommand('access:process')->assertSuccessful();
+
+        $this->assertNull($emma->refresh()->removal_retry_at);
+        $this->assertStringContainsString('admin or the owner', (string) $emma->removal_error);
+    }
+
+    public function test_updates_go_to_the_webhook_with_the_secret_in_telegram_format(): void
+    {
+        $this->act('message', 'anna', ['text' => '/status']);
+
+        Http::assertSent(fn (Request $request) => $request->url() === 'http://app:8000/api/telegram/webhook'
+            && is_int($request['update_id'])
+            && $request['message']['from']['id'] === self::ANNA
+            && $request['message']['chat']['type'] === 'private'
+            && $request['message']['entities'][0]['type'] === 'bot_command');
+    }
+
+    public function test_mistakes_are_explained(): void
+    {
+        $this->postJson('/simulator/open-link', ['persona' => 'anna', 'url' => 'https://t.me/+no-such-link'])
+            ->assertStatus(422)->assertJson(['message' => 'This link does not work.']);
+        $this->postJson('/simulator/fast-forward', ['persona' => 'anna', 'to' => 'expired'])
+            ->assertStatus(422)->assertJson(['message' => 'There is no active access to fast-forward.']);
+        $this->postJson('/simulator/message', ['persona' => 'nobody', 'text' => 'hi'])->assertStatus(422);
+    }
+
+    public function test_the_page_shows_the_demo_codes(): void
+    {
+        $this->get('/simulator')->assertOk()->assertSee(DemoCodes::JOIN)->assertSee(DemoCodes::RETURN);
+        $this->assertSame(SimulatedTelegram::GROUP_CHAT_ID, Membership::query()->firstOrFail()->group->chat_id);
+    }
+}
