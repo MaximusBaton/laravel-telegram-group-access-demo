@@ -10,7 +10,8 @@ COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
 ARG UID=1000
 ARG GID=1000
-RUN groupadd -g ${GID} app && useradd -u ${UID} -g app -m app
+# -o: the IDs may already be taken in the image (CI runners use their own).
+RUN groupadd -o -g ${GID} app && useradd -o -u ${UID} -g app -m app
 
 USER app
 WORKDIR /var/www/html
