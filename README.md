@@ -6,8 +6,6 @@ A Telegram bot that manages access to a private group: who gets in, for how long
 
 ![Members in the admin panel](docs/images/admin-members.png)
 
-![The admin dashboard](docs/images/admin-dashboard.png)
-
 > **This is a demo, not a client project.** The group and its members are made up.
 > The demo runs on a built-in Telegram simulator. The client for the real Telegram Bot API is written
 > against the official documentation and covered by tests with stubbed responses; this demo has not
@@ -26,9 +24,10 @@ A club, course or service has a private Telegram group. The group owner gives pe
 
 Bot commands: `/start`, `/status` (until when, and the link to the group), `/help`. The bot never answers in the group itself.
 
-## Try it in 2 minutes
+## Try it yourself
 
 You need Docker with Compose. No Telegram account or bot token is needed: the demo runs in fake mode.
+The first build takes a few minutes: Docker downloads PHP and MySQL and installs the dependencies.
 
 ```bash
 git clone https://github.com/MaximusBaton/laravel-telegram-group-access-demo.git
@@ -78,6 +77,8 @@ These are the places where simple bots usually break. Each one has tests.
 Also covered: fake webhook requests, Telegram sending the same update twice, guessing codes, rate limits (429), a person leaving on their own, a group becoming a supergroup, HTML in names, and a scheduler that ran twice or was stopped for a day.
 
 ## Admin panel
+
+![The admin dashboard](docs/images/admin-dashboard.png)
 
 - **Dashboard** — active members, access ending within 7 days, and people and groups that need attention.
 - **Members** — search, status, end date. Give or extend access, revoke it (the bot removes the person from the group), retry a failed removal, erase personal data. The bot tells the person when an admin changes their access; if the message cannot be delivered, the admin sees it.
@@ -148,7 +149,7 @@ The demo does not take money: access is given by an admin or by an external syst
 ## Going live
 
 1. Create a bot with [@BotFather](https://t.me/BotFather).
-2. Use a private **supergroup**. The bot removes people with `unbanChatMember`, which the Bot API documents for supergroups.
+2. Use a private **supergroup**. The bot removes people with `unbanChatMember`, which works only in supergroups, so the admin panel does not connect a basic group.
 3. Add the bot to the group as an admin with the rights **Invite users via link** and **Ban users**.
 4. Set the environment in `.env`:
 
