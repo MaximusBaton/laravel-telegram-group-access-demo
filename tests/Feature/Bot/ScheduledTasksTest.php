@@ -11,6 +11,7 @@ use App\Enums\ReminderStatus;
 use App\Jobs\RemoveFromGroup;
 use App\Jobs\SendReminder;
 use App\Models\AccessCode;
+use App\Models\EventLog;
 use App\Models\Group;
 use App\Models\Member;
 use App\Models\Membership;
@@ -202,7 +203,9 @@ class ScheduledTasksTest extends TestCase
         Http::assertSentCount(3);
         $membership->refresh();
         $this->assertSame(GroupState::RemovalFailed, $membership->group_state);
-        $this->assertStringStartsWith('Telegram was unavailable', (string) $membership->removal_error);
+        // Plain words for the admin panel; the details are in the event log.
+        $this->assertSame(RemoveFromGroup::NO_RESPONSE, $membership->removal_error);
+        $this->assertStringStartsWith('Telegram was unavailable', (string) EventLog::query()->where('type', EventType::RemovalFailed)->sole()->data['error']);
         $this->assertTrue($membership->removal_retry_at?->equalTo(now()->addMinutes(RemoveFromGroup::RETRY_AFTER_OUTAGE_MINUTES)));
         $this->assertDatabaseHas('event_logs', ['type' => EventType::RemovalFailed->value]);
 
@@ -230,7 +233,8 @@ class ScheduledTasksTest extends TestCase
 
         $membership->refresh();
         $this->assertSame(GroupState::RemovalFailed, $membership->group_state);
-        $this->assertSame('This person is an admin or the owner of the group. Remove their admin rights in Telegram, then retry.', $membership->removal_error);
+        $this->assertSame(RemoveFromGroup::GROUP_ADMIN, $membership->removal_error);
+        $this->assertSame('Telegram refused: Bad Request: user is an administrator of the chat', EventLog::query()->where('type', EventType::RemovalFailed)->sole()->data['error']);
         $this->assertNull($membership->removal_retry_at);
         $this->assertTrue($membership->is_group_admin);
         $this->assertFalse($membership->isNotOnTheList());
@@ -249,7 +253,22 @@ class ScheduledTasksTest extends TestCase
         $this->process();
 
         $this->assertNull($membership->refresh()->removal_retry_at);
-        $this->assertStringContainsString('admin or the owner', (string) $membership->removal_error);
+        $this->assertSame(RemoveFromGroup::GROUP_ADMIN, $membership->removal_error);
+    }
+
+    public function test_r10_a_refusal_for_missing_rights_is_explained_and_retried_later(): void
+    {
+        $this->app->instance(BotApi::class, new HttpBotApi('123456:TEST-TOKEN'));
+        Http::fake(['*/unbanChatMember' => Http::response(['ok' => false, 'error_code' => 400, 'description' => 'Bad Request: not enough rights to restrict/unrestrict chat member'], 400)]);
+        $membership = $this->membership('-1 minute', canMessage: false);
+
+        $this->process();
+
+        $membership->refresh();
+        $this->assertSame(RemoveFromGroup::REFUSED, $membership->removal_error);
+        $this->assertTrue($membership->removal_retry_at?->equalTo(now()->addMinutes(RemoveFromGroup::RETRY_AFTER_REFUSAL_MINUTES)));
+        $this->assertFalse($membership->is_group_admin);
+        $this->assertStringContainsString('not enough rights', (string) EventLog::query()->where('type', EventType::RemovalFailed)->sole()->data['error']);
     }
 
     public function test_reminders_are_sent_3_days_and_1_day_before_the_end(): void

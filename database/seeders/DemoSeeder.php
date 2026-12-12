@@ -135,14 +135,14 @@ class DemoSeeder extends Seeder
         $this->person(5100000011, 'Emma', 'Fischer', 'administrator', $monthly, [
             'starts_at' => now()->subDays(32), 'ends_at' => now()->subDays(2),
             'status' => MembershipStatus::Expired, 'group_state' => GroupState::RemovalFailed, 'is_group_admin' => true,
-            'removal_error' => 'This person is an admin or the owner of the group. Remove their admin rights in Telegram, then retry.',
+            'removal_error' => RemoveFromGroup::GROUP_ADMIN,
         ], [[EventType::AccessGranted, 32], [EventType::JoinApproved, 32], [EventType::AccessExpired, 2], [EventType::RemovalFailed, 2]]);
 
         // R09: Telegram was down; the scheduler tries again later.
         $this->person(5100000022, 'Ava', 'Jensen', 'member', $trial, [
             'starts_at' => now()->subDays(8), 'ends_at' => now()->subDay(),
             'status' => MembershipStatus::Expired, 'group_state' => GroupState::RemovalFailed,
-            'removal_error' => 'Telegram was unavailable: Telegram unbanChatMember failed (502): HTTP 502',
+            'removal_error' => RemoveFromGroup::NO_RESPONSE,
             'removal_retry_at' => now()->addMinutes(RemoveFromGroup::RETRY_AFTER_OUTAGE_MINUTES),
         ], [[EventType::AccessGranted, 8], [EventType::JoinApproved, 8], [EventType::AccessExpired, 1], [EventType::RemovalFailed, 1]]);
 

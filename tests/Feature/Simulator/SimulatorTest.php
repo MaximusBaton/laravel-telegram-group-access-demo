@@ -4,6 +4,7 @@ namespace Tests\Feature\Simulator;
 
 use App\Enums\GroupState;
 use App\Enums\MembershipStatus;
+use App\Jobs\RemoveFromGroup;
 use App\Models\EventLog;
 use App\Models\Member;
 use App\Models\Membership;
@@ -133,7 +134,7 @@ class SimulatorTest extends TestCase
         $this->runCommand('access:process')->assertSuccessful();
 
         $this->assertNull($emma->refresh()->removal_retry_at);
-        $this->assertStringContainsString('admin or the owner', (string) $emma->removal_error);
+        $this->assertSame(RemoveFromGroup::GROUP_ADMIN, $emma->removal_error);
     }
 
     public function test_updates_go_to_the_webhook_with_the_secret_in_telegram_format(): void

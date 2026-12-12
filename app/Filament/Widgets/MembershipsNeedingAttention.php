@@ -5,6 +5,7 @@ namespace App\Filament\Widgets;
 use App\Access\AccessGrants;
 use App\Access\MembershipQueries;
 use App\Enums\GroupState;
+use App\Jobs\RemoveFromGroup;
 use App\Models\Membership;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -62,14 +63,15 @@ class MembershipsNeedingAttention extends TableWidget
             return 'In the group without valid access. Remove them, or give access on the Members page.';
         }
 
-        $text = 'Telegram said: '.($membership->removal_error ?? 'no answer').'.';
+        // Plain words for the group owner; Telegram's own answer is in the event log.
+        $text = $membership->is_group_admin
+            ? RemoveFromGroup::GROUP_ADMIN
+            : ($membership->removal_error ?? 'The bot could not remove this person.');
 
-        if ($membership->is_group_admin) {
-            return $text.' Take away their admin rights in Telegram; the bot will then be able to remove them.';
-        }
+        $retryAt = $membership->removal_retry_at;
 
-        if ($membership->removal_retry_at !== null) {
-            return $text.' The bot tries again at '.$membership->removal_retry_at->format('H:i').' UTC.';
+        if ($retryAt !== null) {
+            $text .= ' The bot tries again at '.$retryAt->format($retryAt->isToday() ? 'H:i' : 'j M, H:i').' UTC.';
         }
 
         return $text;

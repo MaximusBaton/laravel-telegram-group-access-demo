@@ -29,6 +29,13 @@ final class RemoveFromGroup implements ShouldQueue
 
     public const RETRY_AFTER_REFUSAL_MINUTES = 60;
 
+    // Reasons shown to the group owner in the admin panel.
+    public const NO_RESPONSE = 'Telegram did not respond.';
+
+    public const GROUP_ADMIN = "This person is a group admin, so the bot can't remove them. Take away their admin rights in Telegram first.";
+
+    public const REFUSED = 'Telegram did not let the bot remove this person. Check that the bot is still a group admin with the "Ban users" right.';
+
     public int $tries = 3;
 
     /** @var list<int> */
@@ -96,13 +103,15 @@ final class RemoveFromGroup implements ShouldQueue
             return;
         }
 
-        $error = 'Telegram was unavailable: '.Str::limit((string) $exception?->getMessage(), 150);
+        // The admin panel shows the reason in plain words; the details go to the event log.
         $membership->update([
             'group_state' => GroupState::RemovalFailed,
-            'removal_error' => $error,
+            'removal_error' => self::NO_RESPONSE,
             'removal_retry_at' => now()->addMinutes(self::RETRY_AFTER_OUTAGE_MINUTES),
         ]);
-        EventLog::record(EventType::RemovalFailed, Actor::Bot, $membership, data: ['error' => $error]);
+        EventLog::record(EventType::RemovalFailed, Actor::Bot, $membership, data: [
+            'error' => 'Telegram was unavailable: '.Str::limit((string) $exception?->getMessage(), 150),
+        ]);
     }
 
     private function refused(Membership $membership, TelegramException $e): void
@@ -110,16 +119,12 @@ final class RemoveFromGroup implements ShouldQueue
         // R11: Telegram never lets a bot remove an admin or the owner, so retrying is pointless.
         $adminOrOwner = str_contains($e->description, 'administrator') || str_contains($e->description, 'chat owner');
 
-        $error = $adminOrOwner
-            ? 'This person is an admin or the owner of the group. Remove their admin rights in Telegram, then retry.'
-            : 'Telegram refused: '.$e->description;
-
         $membership->update([
             'group_state' => GroupState::RemovalFailed,
-            'removal_error' => $error,
+            'removal_error' => $adminOrOwner ? self::GROUP_ADMIN : self::REFUSED,
             'removal_retry_at' => $adminOrOwner ? null : now()->addMinutes(self::RETRY_AFTER_REFUSAL_MINUTES),
             'is_group_admin' => $adminOrOwner || $membership->is_group_admin,
         ]);
-        EventLog::record(EventType::RemovalFailed, Actor::Bot, $membership, data: ['error' => $error]);
+        EventLog::record(EventType::RemovalFailed, Actor::Bot, $membership, data: ['error' => 'Telegram refused: '.$e->description]);
     }
 }
