@@ -14,6 +14,7 @@ use App\Models\Membership;
 use App\Models\Plan;
 use App\Models\SimulatedChatMember;
 use App\Models\SimulatedUser;
+use App\Models\TelegramUpdate;
 use App\Models\User;
 use App\Telegram\BotApi;
 use App\Telegram\Exceptions\TelegramUnavailableException;
@@ -102,6 +103,25 @@ class PersonalDataErasureTest extends TestCase
         $this->assertSame(1, Member::query()->count());
         $this->assertNull($this->sofia->refresh()->telegram_id);
         $this->assertSame(GroupState::Left, $membership->refresh()->group_state);
+
+        // The stored copy of that update has neither her name nor her ID.
+        $stored = TelegramUpdate::query()->sole();
+        $this->assertNull($stored->from_id);
+        $this->assertNull($stored->subject_id);
+        $this->assertStringNotContainsString((string) self::SOFIA, (string) json_encode($stored->payload));
+        $this->assertSame(['erased' => true], $stored->payload['chat_member']['new_chat_member']['user']);
+        $this->assertSame('left', $stored->payload['chat_member']['new_chat_member']['status']);
+    }
+
+    public function test_updates_about_people_the_bot_knows_are_kept_whole(): void
+    {
+        $this->membership();
+
+        $this->sendUpdate($this->chatMemberUpdate(901, $this->group->chat_id, self::SOFIA, self::SOFIA, 'member', 'left'));
+
+        $stored = TelegramUpdate::query()->sole();
+        $this->assertSame(self::SOFIA, $stored->subject_id);
+        $this->assertSame(self::SOFIA, $stored->payload['chat_member']['new_chat_member']['user']['id']);
     }
 
     public function test_expired_access_is_kept_as_history_without_the_name(): void

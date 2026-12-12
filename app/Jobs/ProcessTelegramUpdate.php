@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Enums\UpdateStatus;
 use App\Jobs\Middleware\RespectTelegramRateLimit;
+use App\Models\Member;
 use App\Models\TelegramUpdate;
 use App\Telegram\Handlers\PrivateMessageHandler;
 use App\Telegram\UpdateHandler;
@@ -47,7 +48,39 @@ final class ProcessTelegramUpdate implements ShouldQueue
             'status' => UpdateStatus::Processed,
             'processed_at' => now(),
             'error' => null,
-        ])->save();
+        ]);
+
+        // Telegram reports the removal of an erased person a moment after the erasure. The bot
+        // does not know them any more, so the stored copy keeps neither their name nor their ID.
+        // People the bot never tracks (group admins) are treated the same way.
+        $personId = $update->subject_id;
+
+        if ($update->type === 'chat_member' && $personId !== null && ! Member::query()->where('telegram_id', $personId)->exists()) {
+            $update->payload = self::withoutPerson($update->payload, $personId);
+            $update->subject_id = null;
+            $update->from_id = $update->from_id === $personId ? null : $update->from_id;
+        }
+
+        $update->save();
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $data
+     * @return array<array-key, mixed>
+     */
+    public static function withoutPerson(array $data, int $telegramId): array
+    {
+        foreach ($data as $key => $value) {
+            if (! is_array($value)) {
+                continue;
+            }
+
+            $data[$key] = ($value['id'] ?? null) === $telegramId && array_key_exists('first_name', $value)
+                ? ['erased' => true]
+                : self::withoutPerson($value, $telegramId);
+        }
+
+        return $data;
     }
 
     /**
