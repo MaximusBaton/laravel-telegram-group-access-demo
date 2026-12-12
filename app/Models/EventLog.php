@@ -35,6 +35,29 @@ class EventLog extends Model
     }
 
     /**
+     * @param  array<string, mixed>  $data  Details without personal data
+     */
+    public static function record(
+        EventType $type,
+        Actor $actor,
+        ?Membership $membership = null,
+        ?Member $member = null,
+        ?Group $group = null,
+        array $data = [],
+        ?User $user = null,
+    ): self {
+        return self::query()->create([
+            'type' => $type,
+            'actor' => $actor,
+            'user_id' => $user?->id,
+            'membership_id' => $membership?->id,
+            'member_id' => $member->id ?? $membership?->member_id,
+            'group_id' => $group->id ?? $membership?->group_id,
+            'data' => $data === [] ? null : $data,
+        ]);
+    }
+
+    /**
      * @return BelongsTo<User, $this>
      */
     public function user(): BelongsTo

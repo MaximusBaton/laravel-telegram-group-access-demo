@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Database\Factories\PlanFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,6 +15,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['group_id', 'name', 'duration_days', 'is_active'])]
 class Plan extends Model
 {
+    /** @use HasFactory<PlanFactory> */
+    use HasFactory;
+
     /**
      * Get the attributes that should be cast.
      *

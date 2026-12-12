@@ -4,7 +4,6 @@ namespace App\Enums;
 
 enum EventType: string
 {
-    case CodeRedeemed = 'code_redeemed';
     case CodeRejected = 'code_rejected';
     case AccessGranted = 'access_granted';
     case AccessExtended = 'access_extended';

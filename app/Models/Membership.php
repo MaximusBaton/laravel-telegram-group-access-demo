@@ -4,7 +4,9 @@ namespace App\Models;
 
 use App\Enums\GroupState;
 use App\Enums\MembershipStatus;
+use Database\Factories\MembershipFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -22,6 +24,9 @@ use Illuminate\Support\Carbon;
 #[Fillable(['member_id', 'group_id', 'plan_id', 'access_code_id', 'starts_at', 'ends_at', 'status', 'group_state', 'removal_error', 'removal_retry_at'])]
 class Membership extends Model
 {
+    /** @use HasFactory<MembershipFactory> */
+    use HasFactory;
+
     /**
      * Get the attributes that should be cast.
      *

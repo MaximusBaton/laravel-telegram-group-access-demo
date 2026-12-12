@@ -6,7 +6,7 @@ use App\Enums\UpdateStatus;
 use App\Jobs\ProcessTelegramUpdate;
 use App\Models\FakeBotCall;
 use App\Models\TelegramUpdate;
-use App\Telegram\UpdateHandler;
+use App\Telegram\BotMessages;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use RuntimeException;
 use Tests\Support\TelegramUpdates;
@@ -34,7 +34,7 @@ class ProcessTelegramUpdateTest extends TestCase
         $call = FakeBotCall::query()->sole();
         $this->assertSame('sendMessage', $call->method);
         $this->assertSame(2001, $call->params['chat_id']);
-        $this->assertSame(UpdateHandler::helpText(), $call->params['text']);
+        $this->assertSame(BotMessages::notUnderstood(), $call->params['text']);
         $this->assertSame(UpdateStatus::Processed, TelegramUpdate::query()->sole()->status);
     }
 

@@ -43,4 +43,26 @@ class AccessCode extends Model
     {
         return hash('sha256', $code);
     }
+
+    /**
+     * Stores a code whose plain value is known only to the caller.
+     */
+    public static function createForCode(Plan $plan, string $code, int $maxUses = 1, ?\DateTimeInterface $expiresAt = null): self
+    {
+        return self::query()->create([
+            'plan_id' => $plan->id,
+            'code_hash' => self::hash($code),
+            'last_four' => substr($code, -4),
+            'max_uses' => $maxUses,
+            'expires_at' => $expiresAt,
+        ]);
+    }
+
+    public function isUsable(): bool
+    {
+        return $this->revoked_at === null
+            && $this->used_count < $this->max_uses
+            && ($this->expires_at === null || $this->expires_at->isFuture())
+            && $this->plan->is_active;
+    }
 }

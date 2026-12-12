@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use Database\Factories\GroupFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
@@ -15,6 +17,9 @@ use Illuminate\Support\Carbon;
 #[Fillable(['chat_id', 'title', 'bot_status', 'can_invite_users', 'can_restrict_members', 'invite_link', 'rights_checked_at'])]
 class Group extends Model
 {
+    /** @use HasFactory<GroupFactory> */
+    use HasFactory;
+
     /**
      * Get the attributes that should be cast.
      *
