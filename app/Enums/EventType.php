@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Enums;
+
+enum EventType: string
+{
+    case CodeRedeemed = 'code_redeemed';
+    case CodeRejected = 'code_rejected';
+    case AccessGranted = 'access_granted';
+    case AccessExtended = 'access_extended';
+    case AccessExpired = 'access_expired';
+    case AccessRevoked = 'access_revoked';
+    case JoinApproved = 'join_approved';
+    case JoinDeclined = 'join_declined';
+    case MemberJoined = 'member_joined';
+    case MemberLeft = 'member_left';
+    case MemberRemoved = 'member_removed';
+    case UnlistedMemberJoined = 'unlisted_member_joined';
+    case RemovalFailed = 'removal_failed';
+    case ReminderSent = 'reminder_sent';
+    case ReminderUndeliverable = 'reminder_undeliverable';
+    case BotBlocked = 'bot_blocked';
+    case BotRightsChanged = 'bot_rights_changed';
+    case GroupMigrated = 'group_migrated';
+    case PersonalDataErased = 'personal_data_erased';
+}
