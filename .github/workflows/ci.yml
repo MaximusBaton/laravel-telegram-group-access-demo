@@ -12,7 +12,7 @@ jobs:
   checks:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The same PHP image and MySQL 8.4 as in development (docker-compose.yml).
       - name: Prepare .env
